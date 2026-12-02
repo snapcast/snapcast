@@ -28,6 +28,9 @@
 
 // standard headers
 #include <iostream>
+#ifndef WINDOWS
+#include <netinet/tcp.h>
+#endif
 
 using namespace std;
 using namespace streamreader;
@@ -180,6 +183,20 @@ session_ptr StreamServer::getStreamSession(const std::string& clientId) const
 }
 
 
+std::vector<session_ptr> StreamServer::getStreamSessions(const std::string& clientId) const
+{
+    std::lock_guard<std::recursive_mutex> mlock(sessionsMutex_);
+    std::vector<session_ptr> result;
+    for (const auto& session : sessions_)
+    {
+        if (auto s = session.lock())
+            if (s->clientId == clientId)
+                result.push_back(s);
+    }
+    return result;
+}
+
+
 void StreamServer::startAccept()
 {
     auto accept_handler = [this](error_code ec, tcp::socket socket)
@@ -207,6 +224,31 @@ void StreamServer::handleAccept(tcp::socket socket)
 
         /// experimental: turn on tcp::no_delay
         socket.set_option(tcp::no_delay(true));
+
+        // Drop clients that are gone without closing the connection (power loss, reset, crash)
+        // after ~20 s, instead of keeping their session until the system gives up retransmitting
+        // (~15 min) or, on an idle stream, forever. Keepalive covers sessions without audio,
+        // TCP_USER_TIMEOUT those with unacknowledged audio data in flight.
+        socket.set_option(boost::asio::socket_base::keep_alive(true));
+#if defined(TCP_KEEPINTVL) && defined(TCP_KEEPCNT) && (defined(TCP_KEEPIDLE) || defined(TCP_KEEPALIVE))
+        int idle = 10;
+        int interval = 2;
+        int count = 3;
+#ifdef TCP_KEEPIDLE
+        setsockopt(socket.native_handle(), IPPROTO_TCP, TCP_KEEPIDLE, &idle, sizeof(idle));
+#else // macOS
+        setsockopt(socket.native_handle(), IPPROTO_TCP, TCP_KEEPALIVE, &idle, sizeof(idle));
+#endif
+        setsockopt(socket.native_handle(), IPPROTO_TCP, TCP_KEEPINTVL, &interval, sizeof(interval));
+        setsockopt(socket.native_handle(), IPPROTO_TCP, TCP_KEEPCNT, &count, sizeof(count));
+#endif
+#if defined(TCP_USER_TIMEOUT)
+        unsigned int user_timeout_ms = 20000;
+        setsockopt(socket.native_handle(), IPPROTO_TCP, TCP_USER_TIMEOUT, &user_timeout_ms, sizeof(user_timeout_ms));
+#elif defined(TCP_RXT_CONNDROPTIME) // macOS
+        int conn_drop_time_s = 20;
+        setsockopt(socket.native_handle(), IPPROTO_TCP, TCP_RXT_CONNDROPTIME, &conn_drop_time_s, sizeof(conn_drop_time_s));
+#endif
 
         LOG(NOTICE, LOG_TAG) << "StreamServer::NewConnection: " << socket.remote_endpoint().address().to_string() << "\n";
         shared_ptr<StreamSession> session = make_shared<StreamSessionTcp>(this, settings_, std::move(socket));

@@ -172,8 +172,7 @@ ClientInfoPtr ClientRequest::getClient(const jsonrpcpp::request_ptr& request)
 void ClientRequest::updateClient(const jsonrpcpp::request_ptr& request)
 {
     ClientInfoPtr clientInfo = getClient(request);
-    session_ptr session = getStreamServer().getStreamSession(clientInfo->id);
-    if (session != nullptr)
+    for (const auto& session : getStreamServer().getStreamSessions(clientInfo->id))
     {
         auto serverSettings = std::make_shared<msg::ServerSettings>();
         serverSettings->setBufferMs(getSettings().stream.bufferMs);
@@ -417,8 +416,7 @@ void GroupSetMuteRequest::execute(const jsonrpcpp::request_ptr& request, AuthInf
     // Update clients
     for (const auto& client : group->clients)
     {
-        session_ptr session = getStreamServer().getStreamSession(client->id);
-        if (session != nullptr)
+        for (const auto& session : getStreamServer().getStreamSessions(client->id))
         {
             auto serverSettings = std::make_shared<msg::ServerSettings>();
             serverSettings->setBufferMs(getSettings().stream.bufferMs);
@@ -471,9 +469,10 @@ void GroupSetStreamRequest::execute(const jsonrpcpp::request_ptr& request, AuthI
     // Update clients
     for (const auto& client : group->clients)
     {
-        session_ptr session = getStreamServer().getStreamSession(client->id);
-        if (session && (session->pcmStream() != stream))
+        for (const auto& session : getStreamServer().getStreamSessions(client->id))
         {
+            if (session->pcmStream() == stream)
+                continue;
             // session->send(stream->getMeta());
             session->send(stream->getHeader());
             session->setPcmStream(stream);
@@ -548,9 +547,10 @@ void GroupSetClientsRequest::execute(const jsonrpcpp::request_ptr& request, Auth
         group->addClient(client);
 
         // assign new stream
-        session_ptr session = getStreamServer().getStreamSession(client->id);
-        if (session && stream && (session->pcmStream() != stream))
+        for (const auto& session : getStreamServer().getStreamSessions(client->id))
         {
+            if (!stream || (session->pcmStream() == stream))
+                continue;
             // session->send(stream->getMeta());
             session->send(stream->getHeader());
             session->setPcmStream(stream);
@@ -857,11 +857,8 @@ void StreamRemoveRequest::execute(const jsonrpcpp::request_ptr& request, AuthInf
             // Update clients
             for (const auto& client : group->clients)
             {
-                session_ptr session = getStreamServer().getStreamSession(client->id);
-                if (session)
-                {
+                for (const auto& session : getStreamServer().getStreamSessions(client->id))
                     session->setPcmStream(nullptr);
-                }
             }
         }
     }

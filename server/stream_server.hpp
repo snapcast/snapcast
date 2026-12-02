@@ -71,8 +71,13 @@ public:
     /// Callback for chunks that are ready to be sent
     void onChunkEncoded(const PcmStream* pcmStream, bool isDefaultStream, const std::shared_ptr<msg::PcmChunk>& chunk, double duration);
 
-    /// @return stream session for @p clientId
+    /// @return first stream session for @p clientId
     session_ptr getStreamSession(const std::string& clientId) const;
+    /// @return all stream sessions for @p clientId
+    /// After a client reconnects without closing its old connection (power loss, reset, crash), the
+    /// old session lives on until a write to it fails. Per-client messages must go to all sessions,
+    /// or they may only reach the dead one.
+    std::vector<session_ptr> getStreamSessions(const std::string& clientId) const;
     /// @return stream session for @p session
     session_ptr getStreamSession(StreamSession* session) const;
 
