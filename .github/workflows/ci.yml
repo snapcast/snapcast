@@ -365,11 +365,11 @@ jobs:
           - xcode: "26.6"
             os: macos-26
           - xcode: "27.0"
-            os: macos-27
+            os: xcode-27
           - xcode: "27.1"
-            os: macos-27
+            os: xcode-27
           - xcode: "27.2"
-            os: macos-27
+            os: xcode-27
 
     runs-on: ${{ matrix.os }}
 
