@@ -76,8 +76,9 @@ public:
     {
     }
 
-    /// c'tor taking @p macAddress, @p id, @p instance and @p auth info
-    Hello(const std::string& mac_address, const std::string& id, size_t instance, std::optional<Auth> auth) : JsonMessage(message_type::kHello)
+    /// c'tor taking @p mac_address, @p id, @p instance, @p auth info and whether the ID was configured
+    Hello(const std::string& mac_address, const std::string& id, size_t instance, std::optional<Auth> auth, bool explicit_id = false)
+        : JsonMessage(message_type::kHello)
     {
         msg["MAC"] = mac_address;
         msg["HostName"] = ::getHostName();
@@ -87,6 +88,8 @@ public:
         msg["Arch"] = ::getArch();
         msg["Instance"] = instance;
         msg["ID"] = id;
+        if (explicit_id)
+            msg["IDIsExplicit"] = true;
         if (auth.has_value())
             msg["Auth"] = auth->toJson();
         msg["SnapStreamProtocolVersion"] = 2;
@@ -147,6 +150,12 @@ public:
     std::string getId() const
     {
         return get("ID", getMacAddress());
+    }
+
+    /// @return the configured host ID as the default display name, or an empty string
+    std::string getDefaultName() const
+    {
+        return get("IDIsExplicit", false) ? get("ID", std::string{}) : std::string{};
     }
 
     /// @return a unqiue client ID

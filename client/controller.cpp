@@ -92,7 +92,8 @@ Controller::Controller(boost::asio::io_context& io_context, const ClientSettings
 #ifdef HAS_OPENSSL
       ssl_context_(boost::asio::ssl::context::tlsv12_client),
 #endif
-      timer_(io_context), settings_(settings), stream_(nullptr), decoder_(nullptr), player_(nullptr), serverSettings_(nullptr)
+      timer_(io_context), settings_(settings), effective_host_id_(settings.host_id), stream_(nullptr), decoder_(nullptr), player_(nullptr),
+      serverSettings_(nullptr)
 {
 #ifdef HAS_OPENSSL
     if (settings.server.isSsl())
@@ -487,8 +488,8 @@ void Controller::worker()
         {
             // LOG(INFO, LOG_TAG) << "Connected!\n";
             string macAddress = clientConnection_->getMacAddress();
-            if (settings_.host_id.empty())
-                settings_.host_id = ::getHostId(macAddress);
+            if (effective_host_id_.empty())
+                effective_host_id_ = ::getHostId(macAddress);
 
             // Start receiver loop
             getNextMessage();
@@ -497,7 +498,7 @@ void Controller::worker()
             std::optional<msg::Hello::Auth> auth;
             if (settings_.server.auth.has_value())
                 auth = msg::Hello::Auth{settings_.server.auth->scheme, settings_.server.auth->param};
-            auto hello = std::make_shared<msg::Hello>(macAddress, settings_.host_id, settings_.instance, auth);
+            auto hello = std::make_shared<msg::Hello>(macAddress, effective_host_id_, settings_.instance, auth, !settings_.host_id.empty());
             clientConnection_->sendRequest(hello, 2s, [this](const boost::system::error_code& ec, std::unique_ptr<msg::BaseMessage> response) mutable
             {
                 if (ec)

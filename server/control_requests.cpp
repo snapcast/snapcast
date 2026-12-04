@@ -87,6 +87,11 @@ const ServerSettings& Request::getSettings() const
     return server_.settings_;
 }
 
+void Request::broadcastNotification(const jsonrpcpp::Notification& notification) const
+{
+    server_.controlServer_->send(notification.to_json().dump());
+}
+
 bool Request::requiresAuthentication() const
 {
     return true;
@@ -302,12 +307,18 @@ void ClientSetNameRequest::execute(const jsonrpcpp::request_ptr& request, AuthIn
     std::ignore = authinfo;
     auto client_info = getClient(request);
     client_info->config.name = request->params().get<std::string>("name");
+    auto name = client_info->config.getName();
     Json result;
-    result["name"] = client_info->config.name;
+    result["name"] = name;
 
     auto response = std::make_shared<jsonrpcpp::Response>(*request, result);
-    auto notification =
-        std::make_shared<jsonrpcpp::Notification>("Client.OnNameChanged", jsonrpcpp::Parameter("id", client_info->id, "name", client_info->config.name));
+    auto notification = std::make_shared<jsonrpcpp::Notification>("Client.OnNameChanged", jsonrpcpp::Parameter("id", client_info->id, "name", name));
+    if (name != client_info->config.name)
+    {
+        // Snapweb already displays the submitted value locally. Echo the effective name when it differs.
+        broadcastNotification(*notification);
+        notification.reset();
+    }
     on_response(std::move(response), std::move(notification));
     updateClient(request);
 }
