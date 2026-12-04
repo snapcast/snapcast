@@ -150,6 +150,8 @@ Sample JSON payload (whitespace added for readability):
 
 The field `Auth` is optional and only used if authentication and authorization is enabled on the server.
 
+When the optional boolean `IDIsExplicit` is `true`, the client supplied `ID` explicitly. The server uses it as the default display name, without the instance suffix used in the client ID.
+
 ### Client Info
 
 | Field   | Type   | Description                                              |

@@ -21,11 +21,13 @@
 // local headers
 #include "common/base64.h"
 #include "common/error_code.hpp"
+#include "common/message/hello.hpp"
 #include "common/stream_uri.hpp"
 #include "common/utils/file_utils.hpp"
 #include "common/utils/string_utils.hpp"
 // #include "server/jwt.hpp"
 #include "server/authinfo.hpp"
+#include "server/config.hpp"
 #include "server/server_settings.hpp"
 #include "server/streamreader/control_error.hpp"
 #include "server/streamreader/properties.hpp"
@@ -44,6 +46,35 @@
 
 using namespace std;
 
+
+TEST_CASE("An explicit host ID supplies a display name without the instance suffix")
+{
+    msg::Hello configured("00:11:22:33:44:55", "Kitchen", 2, std::nullopt, true);
+    REQUIRE(configured.getUniqueId() == "Kitchen#2");
+    REQUIRE(configured.getDefaultName() == "Kitchen");
+
+    msg::Hello automatic("00:11:22:33:44:55", "00:11:22:33:44:55", 2, std::nullopt);
+    REQUIRE(automatic.getUniqueId() == "00:11:22:33:44:55#2");
+    REQUIRE(automatic.getDefaultName().empty());
+}
+
+TEST_CASE("A saved client name overrides the default until cleared")
+{
+    ClientConfig config;
+    config.fromJson({{"name", "Lounge"}, {"volume", {{"percent", 63}}}, {"instance", 2}});
+    config.defaultName = "Kitchen";
+    REQUIRE(config.toJson()["name"] == "Lounge");
+
+    ClientConfig restored;
+    restored.fromJson(config.toJson(true));
+    REQUIRE(restored.toJson()["name"] == "Lounge");
+    REQUIRE(restored.toJson()["volume"]["percent"] == 63);
+    REQUIRE(restored.toJson()["instance"] == 2);
+
+    restored.name.clear();
+    REQUIRE(restored.toJson()["name"] == "Kitchen");
+    REQUIRE(restored.toJson(true)["name"] == "");
+}
 
 TEST_CASE("String utils")
 {

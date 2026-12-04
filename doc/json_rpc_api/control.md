@@ -252,6 +252,8 @@ Some requests might return more specific json error messages.
 
 ### Client.SetName
 
+Pass an empty `name` to restore the default display name. The response and notification contain the resulting `config.name`. When that value differs from the requested name, the server also sends the notification to the requesting session.
+
 #### Request
 
 ```json

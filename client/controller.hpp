@@ -69,6 +69,7 @@ private:
 #endif
     boost::asio::steady_timer timer_;
     ClientSettings settings_;
+    std::string effective_host_id_;
     SampleFormat sampleFormat_;
     std::unique_ptr<ClientConnection> clientConnection_;
     std::shared_ptr<Stream> stream_;

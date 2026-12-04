@@ -164,6 +164,8 @@ protected:
     StreamManager& getStreamManager() const;
     /// @return server settings
     const ServerSettings& getSettings() const;
+    /// Send a control notification to all sessions, including the requester
+    void broadcastNotification(const jsonrpcpp::Notification& notification) const;
 
 private:
     /// the server

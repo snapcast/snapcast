@@ -151,6 +151,7 @@ struct ClientConfig : public JsonConfigItem
     void fromJson(const json& j) override
     {
         name = strutils::trim_copy(jGet<std::string>(j, "name", ""));
+        defaultName = jGet<std::string>(j, "defaultName", "");
         volume.fromJson(j["volume"]);
         latency = jGet<int32_t>(j, "latency", 0);
         instance = jGet<size_t>(j, "instance", 1);
@@ -158,18 +159,33 @@ struct ClientConfig : public JsonConfigItem
 
     json toJson() override
     {
+        return toJson(false);
+    }
+
+    json toJson(bool persist)
+    {
         json j;
-        j["name"] = strutils::trim_copy(name);
+        j["name"] = persist ? strutils::trim_copy(name) : getName();
+        if (persist && !defaultName.empty())
+            j["defaultName"] = defaultName;
         j["volume"] = volume.toJson();
         j["latency"] = latency;
         j["instance"] = instance;
         return j;
     }
 
-    std::string name;   ///< client name
-    Volume volume;      ///< client volume
-    int32_t latency{0}; ///< additional latency
-    size_t instance{1}; ///< instance id
+    /// @return the display name, preferring the name configured on the server
+    std::string getName() const
+    {
+        auto configuredName = strutils::trim_copy(name);
+        return configuredName.empty() ? defaultName : configuredName;
+    }
+
+    std::string name;        ///< name configured on the server
+    std::string defaultName; ///< name provided by the client
+    Volume volume;           ///< client volume
+    int32_t latency{0};      ///< additional latency
+    size_t instance{1};      ///< instance id
 };
 
 
@@ -263,11 +279,16 @@ struct ClientInfo : public JsonConfigItem
 
     json toJson() override
     {
+        return toJson(false);
+    }
+
+    json toJson(bool persist)
+    {
         json j;
         j["id"] = id;
         j["host"] = host.toJson();
         j["snapclient"] = snapclient.toJson();
-        j["config"] = config.toJson();
+        j["config"] = config.toJson(persist);
         j["lastSeen"]["sec"] = lastSeen.tv_sec;
         j["lastSeen"]["usec"] = lastSeen.tv_usec;
         j["connected"] = connected;
@@ -315,6 +336,11 @@ struct Group : public JsonConfigItem
 
     json toJson() override
     {
+        return toJson(false);
+    }
+
+    json toJson(bool persist)
+    {
         json j;
         j["name"] = strutils::trim_copy(name);
         j["id"] = strutils::trim_copy(id);
@@ -323,7 +349,7 @@ struct Group : public JsonConfigItem
 
         json jClients = json::array();
         for (const auto& client : clients)
-            jClients.push_back(client->toJson());
+            jClients.push_back(client->toJson(persist));
         j["clients"] = jClients;
         return j;
     }
@@ -434,7 +460,7 @@ public:
     std::vector<GroupPtr> getGroups() const;
 
     /// @return groups with client as json
-    json getGroupsJson() const;
+    json getGroupsJson(bool persist = false) const;
     /// @return complete server status, including @p streams
     json getServerStatus(const json& streams) const;
 

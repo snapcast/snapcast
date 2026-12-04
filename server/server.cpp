@@ -382,6 +382,7 @@ void Server::onMessageReceived(const std::shared_ptr<StreamSession>& streamSessi
         client->snapclient.name = helloMsg.getClientName();
         client->snapclient.protocolVersion = helloMsg.getProtocolVersion();
         client->config.instance = helloMsg.getInstance();
+        client->config.defaultName = helloMsg.getDefaultName();
         client->connected = true;
         chronos::systemtimeofday(&client->lastSeen);
 
