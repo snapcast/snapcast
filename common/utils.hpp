@@ -23,6 +23,7 @@
 #include "common/utils/string_utils.hpp"
 
 // standard headers
+#include <algorithm>
 #include <cstring>
 #include <fstream>
 #include <iomanip>
@@ -59,10 +60,13 @@
 #ifdef WINDOWS
 #include <chrono>
 #include <direct.h>
+// The Windows SDK headers require this order.
+// clang-format off
+#include <winsock2.h>
+#include <windows.h>
 #include <iphlpapi.h>
 #include <versionhelpers.h>
-#include <windows.h>
-#include <winsock2.h>
+// clang-format on
 #endif
 
 

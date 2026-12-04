@@ -21,6 +21,7 @@
 
 // local headers
 #include "common/json.hpp"
+#include "common/time_defs.hpp"
 #include "common/utils.hpp"
 #include "common/utils/string_utils.hpp"
 
@@ -28,7 +29,6 @@
 #include <memory>
 #include <mutex>
 #include <string>
-#include <sys/time.h>
 #include <vector>
 
 
@@ -162,6 +162,7 @@ struct ClientConfig : public JsonConfigItem
         return toJson(false);
     }
 
+    /// Serialize the client settings using the saved or effective name according to @p persist.
     json toJson(bool persist)
     {
         json j;
@@ -282,6 +283,7 @@ struct ClientInfo : public JsonConfigItem
         return toJson(false);
     }
 
+    /// Serialize the client with settings for storage if @p persist is true.
     json toJson(bool persist)
     {
         json j;
@@ -339,6 +341,7 @@ struct Group : public JsonConfigItem
         return toJson(false);
     }
 
+    /// Serialize the group with client settings for storage if @p persist is true.
     json toJson(bool persist)
     {
         json j;

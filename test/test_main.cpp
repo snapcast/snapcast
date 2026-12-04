@@ -49,13 +49,14 @@ using namespace std;
 
 TEST_CASE("An explicit host ID supplies a display name without the instance suffix")
 {
-    msg::Hello configured("00:11:22:33:44:55", "Kitchen", 2, std::nullopt, true);
-    REQUIRE(configured.getUniqueId() == "Kitchen#2");
-    REQUIRE(configured.getDefaultName() == "Kitchen");
+    msg::Hello hello;
+    hello.msg = {{"MAC", "00:11:22:33:44:55"}, {"ID", "Kitchen"}, {"Instance", 2}};
+    REQUIRE(hello.getUniqueId() == "Kitchen#2");
+    REQUIRE(hello.getDefaultName().empty());
 
-    msg::Hello automatic("00:11:22:33:44:55", "00:11:22:33:44:55", 2, std::nullopt);
-    REQUIRE(automatic.getUniqueId() == "00:11:22:33:44:55#2");
-    REQUIRE(automatic.getDefaultName().empty());
+    hello.msg["IDIsExplicit"] = true;
+    REQUIRE(hello.getUniqueId() == "Kitchen#2");
+    REQUIRE(hello.getDefaultName() == "Kitchen");
 }
 
 TEST_CASE("A saved client name overrides the default until cleared")
