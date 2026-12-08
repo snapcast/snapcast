@@ -25,6 +25,9 @@
 #include "common/utils/string_utils.hpp"
 
 // standard headers
+#include <cstddef>
+#include <cstdint>
+#include <deque>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -335,8 +338,9 @@ struct Group : public JsonConfigItem
         {
             if ((*iter)->id == client_id)
             {
+                auto client = *iter;
                 clients.erase(iter);
-                return (*iter);
+                return client;
             }
         }
         return nullptr;
@@ -438,6 +442,15 @@ public:
     /// @return complete server status, including @p streams
     json getServerStatus(const json& streams) const;
 
+    /// Maximum number of activity events retained.
+    static constexpr std::size_t activity_limit = 1000;
+    /// Record an actual change with its origin and both values.
+    bool recordActivity(const std::string& method, const char* target_type, const std::string& target_id, json before, json after, json actor);
+    /// Read retained activity, oldest first, after the given event ID.
+    json getActivityLog(uint64_t after_id, std::size_t limit) const;
+    /// Save pending activity to disk.
+    void saveActivityLog();
+
     /// Save config to file (json format)
     void save();
 
@@ -456,7 +469,13 @@ private:
     /// d'tor
     ~Config();
 
+    void loadActivityLog();
+
     mutable std::recursive_mutex mutex_; ///< to protect members
     std::mutex client_mutex_;            ///< returned by "getMutex()", TODO: check this
     std::string filename_;               ///< filename to persist the config
+    std::string activity_filename_;
+    std::deque<json> activity_;
+    uint64_t activity_id_{0};
+    bool activity_dirty_{false};
 };

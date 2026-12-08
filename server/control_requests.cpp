@@ -124,6 +124,7 @@ ControlRequestFactory::ControlRequestFactory(const Server& server)
     // Server requests
     add_request(std::make_shared<ServerGetRpcVersionRequest>(server));
     add_request(std::make_shared<ServerGetStatusRequest>(server));
+    add_request(std::make_shared<ServerGetActivityLogRequest>(server));
     add_request(std::make_shared<ServerDeleteClientRequest>(server));
     add_request(std::make_shared<ServerAuthenticateRequest>(server));
     // add_request(std::make_shared<ServerGetTokenRequest>(server));
@@ -904,7 +905,7 @@ void ServerGetRpcVersionRequest::execute(const jsonrpcpp::request_ptr& request, 
     // <major>: backwards incompatible change
     result["major"] = 23;
     // <minor>: feature addition to the API
-    result["minor"] = 0;
+    result["minor"] = 1;
     // <patch>: bugfix release
     result["patch"] = 0;
     auto response = std::make_shared<jsonrpcpp::Response>(*request, result);
@@ -916,6 +917,44 @@ Request::Description ServerGetRpcVersionRequest::description() const
     return {"Get the RPC version"};
 }
 
+
+ServerGetActivityLogRequest::ServerGetActivityLogRequest(const Server& server) : Request(server, "Server.GetActivityLog")
+{
+}
+
+void ServerGetActivityLogRequest::execute(const jsonrpcpp::request_ptr& request, AuthInfo& authinfo, const OnResponse& on_response)
+{
+    std::ignore = authinfo;
+    const auto& params = request->params();
+    if (params.is_array())
+        throw jsonrpcpp::InvalidParamsException("Expected named activity parameters", request->id());
+
+    auto read_number = [&](const char* key, uint64_t fallback) -> uint64_t
+    {
+        if (!params.has(key))
+            return fallback;
+        const auto value = params.get(key);
+        if (!value.is_number_integer() || (!value.is_number_unsigned() && value.get<int64_t>() < 0))
+            throw jsonrpcpp::InvalidParamsException(std::string(key) + " must be a non-negative integer", request->id());
+        return value.get<uint64_t>();
+    };
+
+    const auto after_id = read_number("after_id", 0);
+    const auto limit = read_number("limit", 100);
+    if (limit == 0 || limit > Config::activity_limit)
+        throw jsonrpcpp::InvalidParamsException("limit must be between 1 and " + std::to_string(Config::activity_limit), request->id());
+
+    auto response = std::make_shared<jsonrpcpp::Response>(*request, Config::instance().getActivityLog(after_id, limit));
+    on_response(std::move(response), nullptr);
+}
+
+Request::Description ServerGetActivityLogRequest::description() const
+{
+    return {"Get recent changes and their origins",
+            {{"after_id", Description::Type::number, "optional exclusive event ID cursor"},
+             {"limit", Description::Type::number, "optional maximum number of events, defaults to 100"}},
+            {Description::Type::object, "Activity events and pagination information"}};
+}
 
 
 ServerGetStatusRequest::ServerGetStatusRequest(const Server& server) : Request(server, "Server.GetStatus")

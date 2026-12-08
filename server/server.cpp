@@ -32,6 +32,7 @@
 // 3rd party headers
 
 // standard headers
+#include <algorithm>
 #include <chrono>
 #include <iostream>
 #include <memory>
@@ -44,10 +45,90 @@ using json = nlohmann::json;
 
 static constexpr auto LOG_TAG = "Server";
 
+namespace
+{
+json activityActor(const std::string& ip, const char* transport, const AuthInfo& auth, bool authentication_enabled)
+{
+    boost::system::error_code ec;
+    auto address = boost::asio::ip::make_address(ip, ec);
+    if (!ec && address.is_v6() && address.to_v6().is_v4_mapped())
+        address = boost::asio::ip::make_address_v4(boost::asio::ip::v4_mapped, address.to_v6());
+    json actor = {{"ip", ec || address.is_unspecified() ? json(nullptr) : json(address.to_string())}, {"transport", transport}};
+    if (authentication_enabled && auth.isAuthenticated() && !auth.username().empty())
+        actor["username"] = auth.username();
+    return actor;
+}
+
+std::string activityControllerName(const jsonrpcpp::Request& request)
+{
+    const auto& params = request.params();
+    if (!params.has("controller_name"))
+        return {};
+
+    const auto value = params.get("controller_name");
+    if (!value.is_string())
+        throw jsonrpcpp::InvalidParamsException("controller_name must be a string", request.id());
+
+    const auto& name = value.get_ref<const std::string&>();
+    const auto first = name.find_first_not_of(' ');
+    if (first == std::string::npos)
+        throw jsonrpcpp::InvalidParamsException("controller_name must not be empty", request.id());
+
+    auto trimmed = name.substr(first, name.find_last_not_of(' ') - first + 1);
+    if (trimmed.size() > 128 || std::any_of(trimmed.begin(), trimmed.end(), [](unsigned char ch) { return ch < 32 || ch == 127; }))
+        throw jsonrpcpp::InvalidParamsException("controller_name must be at most 128 bytes and contain no ASCII control characters", request.id());
+    return trimmed;
+}
+
+std::optional<json> activityValue(const std::string& method, const std::string& id)
+{
+    auto& config = Config::instance();
+    if (method == "Client.SetVolume" || method == "Client.SetLatency" || method == "Client.SetName")
+    {
+        const auto client = config.getClientInfo(id);
+        if (!client)
+            return std::nullopt;
+        if (method == "Client.SetVolume")
+            return client->config.volume.toJson();
+        if (method == "Client.SetLatency")
+            return client->config.latency;
+        return client->config.name;
+    }
+    if (method == "Group.SetMute" || method == "Group.SetStream" || method == "Group.SetName" || method == "Group.SetClients")
+    {
+        const auto group = config.getGroup(id);
+        if (method == "Group.SetClients")
+        {
+            json members = json::array();
+            if (group)
+            {
+                for (const auto& client : group->clients)
+                    members.push_back(client->id);
+            }
+            return members;
+        }
+        if (!group)
+            return std::nullopt;
+        if (method == "Group.SetMute")
+            return group->muted;
+        if (method == "Group.SetStream")
+            return group->streamId;
+        return group->name;
+    }
+    if (method == "Server.DeleteClient")
+    {
+        const auto group = config.getGroupFromClient(id);
+        return group ? json(group->id) : json(nullptr);
+    }
+    return std::nullopt;
+}
+} // namespace
+
 
 
 Server::Server(boost::asio::io_context& io_context, ServerSettings serverSettings)
-    : io_context_(io_context), config_timer_(io_context), settings_(std::move(serverSettings)), request_factory_(*this)
+    : io_context_(io_context), config_timer_(io_context), activity_timer_(io_context, std::chrono::steady_clock::time_point::min()),
+      settings_(std::move(serverSettings)), request_factory_(*this)
 {
 }
 
@@ -132,8 +213,9 @@ void Server::onDisconnect(StreamSession* streamSession)
 }
 
 
-void Server::processRequest(const jsonrpcpp::request_ptr& request, AuthInfo& authinfo, const Request::OnResponse& on_response) const
+void Server::processRequest(const jsonrpcpp::request_ptr& request, ControlSession& session, const Request::OnResponse& on_response)
 {
+    auto& authinfo = session.authinfo;
     auto req = request_factory_.getRequest(request->method());
     if (req)
     {
@@ -141,7 +223,37 @@ void Server::processRequest(const jsonrpcpp::request_ptr& request, AuthInfo& aut
         {
             if (req->hasPermission(authinfo))
             {
-                req->execute(request, authinfo, on_response);
+                const auto id = request->params().has("id") ? request->params().get("id") : json(nullptr);
+                auto before = id.is_string() ? activityValue(request->method(), id.get_ref<const std::string&>()) : std::nullopt;
+                if (!before)
+                {
+                    req->execute(request, authinfo, on_response);
+                    return;
+                }
+
+                auto actor = activityActor(session.peerIp(), session.transport(), authinfo, settings_.auth.enabled);
+                if (!session.userAgent().empty())
+                    actor["user_agent"] = session.userAgent();
+                auto controller_name = activityControllerName(*request);
+                if (!controller_name.empty())
+                    actor["controller_name"] = std::move(controller_name);
+                req->execute(request, authinfo,
+                             [this, request, id = id.get<std::string>(), before = std::move(*before), actor = std::move(actor),
+                              on_response](jsonrpcpp::entity_ptr response, jsonrpcpp::notification_ptr notification)
+                {
+                    if (response && response->is_response() && !std::static_pointer_cast<jsonrpcpp::Response>(response)->error())
+                    {
+                        const auto& method = request->method();
+                        auto after = activityValue(method, id);
+                        if (after)
+                        {
+                            const char* target_type = method.compare(0, 6, "Group.") == 0 ? "group" : "client";
+                            if (Config::instance().recordActivity(method, target_type, id, before, std::move(*after), actor))
+                                scheduleActivitySave();
+                        }
+                    }
+                    on_response(std::move(response), std::move(notification));
+                });
             }
             else
             {
@@ -202,15 +314,18 @@ void Server::onMessageReceived(std::shared_ptr<ControlSession> controlSession, c
     if (entity->is_request())
     {
         jsonrpcpp::request_ptr request = dynamic_pointer_cast<jsonrpcpp::Request>(entity);
-        processRequest(request, controlSession->authinfo,
-                       [this, controlSession, response_handler](const jsonrpcpp::entity_ptr& response, const jsonrpcpp::notification_ptr& notification)
+        const bool activity_query = request->method() == "Server.GetActivityLog";
+        return processRequest(
+            request, *controlSession,
+            [this, controlSession, response_handler, activity_query](const jsonrpcpp::entity_ptr& response, const jsonrpcpp::notification_ptr& notification)
         {
             // if (controlSession->authinfo.isAuthenticated())
             // {
             //     LOG(INFO, LOG_TAG) << "Request auth info - username: " << controlSession->authinfo->username()
             //                        << ", valid: " << controlSession->authinfo->valid() << "\n";
             // }
-            saveConfig();
+            if (!activity_query)
+                saveConfig();
             ////cout << "Request:      " << request->to_json().dump() << "\n";
             if (notification)
             {
@@ -234,12 +349,14 @@ void Server::onMessageReceived(std::shared_ptr<ControlSession> controlSession, c
         ////cout << "Batch: " << batch->to_json().dump() << "\n";
         jsonrpcpp::Batch responseBatch;
         jsonrpcpp::Batch notificationBatch;
+        bool activity_queries_only = true;
         for (const auto& batch_entity : batch->entities)
         {
             if (batch_entity->is_request())
             {
                 jsonrpcpp::request_ptr request = dynamic_pointer_cast<jsonrpcpp::Request>(batch_entity);
-                processRequest(request, controlSession->authinfo,
+                activity_queries_only = activity_queries_only && request->method() == "Server.GetActivityLog";
+                processRequest(request, *controlSession,
                                [controlSession, response_handler, &responseBatch, &notificationBatch](const jsonrpcpp::entity_ptr& response,
                                                                                                       const jsonrpcpp::notification_ptr& notification)
                 {
@@ -250,7 +367,8 @@ void Server::onMessageReceived(std::shared_ptr<ControlSession> controlSession, c
                 });
             }
         }
-        saveConfig();
+        if (!activity_queries_only)
+            saveConfig();
         if (!notificationBatch.entities.empty())
             controlServer_->send(notificationBatch.to_json().dump(), controlSession.get());
         if (!responseBatch.entities.empty())
@@ -298,10 +416,19 @@ void Server::onMessageReceived(const std::shared_ptr<StreamSession>& streamSessi
         msg::ClientInfo infoMsg;
         infoMsg.deserialize(baseMessage, buffer);
 
+        auto before = clientInfo->config.volume.toJson();
         clientInfo->config.volume.percent = infoMsg.getVolume();
         clientInfo->config.volume.muted = infoMsg.isMuted();
-        jsonrpcpp::notification_ptr notification = make_shared<jsonrpcpp::Notification>(
-            "Client.OnVolumeChanged", jsonrpcpp::Parameter("id", streamSession->clientId, "volume", clientInfo->config.volume.toJson()));
+        auto volume = clientInfo->config.volume.toJson();
+        if (before != volume)
+        {
+            auto actor = activityActor(streamSession->getIP(), "snapclient", streamSession->authinfo, settings_.auth.enabled);
+            actor["client_id"] = streamSession->clientId;
+            if (Config::instance().recordActivity("Client.ReportVolume", "client", clientInfo->id, std::move(before), volume, std::move(actor)))
+                scheduleActivitySave();
+        }
+        jsonrpcpp::notification_ptr notification =
+            make_shared<jsonrpcpp::Notification>("Client.OnVolumeChanged", jsonrpcpp::Parameter("id", streamSession->clientId, "volume", volume));
         controlServer_->send(notification->to_json().dump());
     }
     else if (baseMessage.type == message_type::kHello)
@@ -440,6 +567,20 @@ void Server::saveConfig(const std::chrono::milliseconds& deferred)
             LOG(DEBUG, LOG_TAG) << "Saving config\n";
             Config::instance().save();
         }
+    });
+}
+
+
+void Server::scheduleActivitySave()
+{
+    if (activity_timer_.expiry() > std::chrono::steady_clock::now())
+        return;
+
+    activity_timer_.expires_after(std::chrono::seconds(2));
+    activity_timer_.async_wait([](const boost::system::error_code& ec)
+    {
+        if (!ec)
+            Config::instance().saveActivityLog();
     });
 }
 

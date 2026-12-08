@@ -37,7 +37,7 @@ static constexpr auto LOG_TAG = "ControlSessionTCP";
 
 
 ControlSessionTcp::ControlSessionTcp(ControlMessageReceiver* receiver, tcp::socket&& socket, const ServerSettings& settings)
-    : ControlSession(receiver, settings), socket_(std::move(socket)), strand_(boost::asio::make_strand(socket_.get_executor()))
+    : ControlSession(receiver, settings, socket, "tcp"), socket_(std::move(socket)), strand_(boost::asio::make_strand(socket_.get_executor()))
 {
 }
 

@@ -18,7 +18,7 @@ Escape character is '^]'.
 // Call "Server.GetRPCVersion"
 {"id":8,"jsonrpc":"2.0","method":"Server.GetRPCVersion"}
 // Response is:
-{"id":8,"jsonrpc":"2.0","result":{"major":2,"minor":0,"patch":0}}
+{"id":8,"jsonrpc":"2.0","result":{"major":23,"minor":1,"patch":0}}
 // Connect a client
 {"jsonrpc":"2.0","method":"Client.OnConnect","params":{"client":{"config":{"instance":1,"latency":0,"name":"","volume":{"muted":false,"percent":74}},"connected":true,"host":{"arch":"x86_64","ip":"127.0.0.1","mac":"00:21:6a:7d:74:fc","name":"T400","os":"Linux Mint 17.3 Rosa"},"id":"00:21:6a:7d:74:fc","lastSeen":{"sec":1488065507,"usec":820050},"snapclient":{"name":"Snapclient","protocolVersion":2,"version":"0.11.0-beta-1"}},"id":"00:21:6a:7d:74:fc"}}
 ```
@@ -48,7 +48,7 @@ xhr.open('POST', `http://${host}/jsonrpc`);
 xhr.setRequestHeader('Content-Type', 'application/json');
 xhr.setRequestHeader('Accept', 'application/json');
 xhr.addEventListener('load', ({ currentTarget: xhr }) => {
-    console.log(JSON.parse(xhr.responseText)); // {"id":1,"jsonrpc":"2.0","result":{"major":2,"minor":0,"patch":0}}
+    console.log(JSON.parse(xhr.responseText)); // {"id":1,"jsonrpc":"2.0","result":{"major":23,"minor":1,"patch":0}}
 });
 xhr.send(JSON.stringify(++request.id && request));
 
@@ -62,7 +62,7 @@ fetch(`http://${host}/jsonrpc`, {
     body: JSON.stringify(++request.id && request)
 })
     .then(response => response.json())
-    .then(content => console.log(content)); // {"id":2,"jsonrpc":"2.0","result":{"major":2,"minor":0,"patch":0}}
+    .then(content => console.log(content)); // {"id":2,"jsonrpc":"2.0","result":{"major":23,"minor":1,"patch":0}}
 
 // Fetch with await/async
 const response = await fetch(`http://${host}/jsonrpc`, {
@@ -74,13 +74,13 @@ const response = await fetch(`http://${host}/jsonrpc`, {
     body: JSON.stringify(++request.id && request)
 });
 const content = await response.json();
-console.log(content);  // {"id":3,"jsonrpc":"2.0","result":{"major":2,"minor":0,"patch":0}}
+console.log(content);  // {"id":3,"jsonrpc":"2.0","result":{"major":23,"minor":1,"patch":0}}
 
 
 // WebSocket
 const ws = new WebSocket(`ws://${host}/jsonrpc`);
 ws.addEventListener('message', (message) => {
-    console.log(JSON.parse(message.data)); // {"id":4,"jsonrpc":"2.0","result":{"major":2,"minor":0,"patch":0}}
+    console.log(JSON.parse(message.data)); // {"id":4,"jsonrpc":"2.0","result":{"major":23,"minor":1,"patch":0}}
 });
 ws.addEventListener('open', () => ws.send(JSON.stringify(++request.id && request)));
 
@@ -157,6 +157,7 @@ The Server JSON object contains a list of Groups and Streams. Every Group holds 
 * Server
   * [Server.GetRPCVersion](#servergetrpcversion)
   * [Server.GetStatus](#servergetstatus)
+  * [Server.GetActivityLog](#servergetactivitylog)
   * [Server.DeleteClient](#serverdeleteclient)
 * Stream
   * [Stream.Control](#streamcontrol)
@@ -375,7 +376,7 @@ Some requests might return more specific json error messages.
 #### Response
 
 ```json
-{"id":8,"jsonrpc":"2.0","result":{"major":2,"minor":0,"patch":0}}
+{"id":8,"jsonrpc":"2.0","result":{"major":23,"minor":1,"patch":0}}
 ```
 
 ### Server.GetStatus
@@ -391,6 +392,91 @@ Some requests might return more specific json error messages.
 ```json
 {"id":1,"jsonrpc":"2.0","result":{"server":{"groups":[{"clients":[{"config":{"instance":2,"latency":6,"name":"123 456","volume":{"muted":false,"percent":48}},"connected":true,"host":{"arch":"x86_64","ip":"127.0.0.1","mac":"00:21:6a:7d:74:fc","name":"T400","os":"Linux Mint 17.3 Rosa"},"id":"00:21:6a:7d:74:fc#2","lastSeen":{"sec":1488025696,"usec":578142},"snapclient":{"name":"Snapclient","protocolVersion":2,"version":"0.10.0"}},{"config":{"instance":1,"latency":0,"name":"","volume":{"muted":false,"percent":81}},"connected":true,"host":{"arch":"x86_64","ip":"192.168.0.54","mac":"00:21:6a:7d:74:fc","name":"T400","os":"Linux Mint 17.3 Rosa"},"id":"00:21:6a:7d:74:fc","lastSeen":{"sec":1488025696,"usec":611255},"snapclient":{"name":"Snapclient","protocolVersion":2,"version":"0.10.0"}}],"id":"4dcc4e3b-c699-a04b-7f0c-8260d23c43e1","muted":false,"name":"","stream_id":"stream 2"}],"server":{"host":{"arch":"x86_64","ip":"","mac":"","name":"T400","os":"Linux Mint 17.3 Rosa"},"snapserver":{"controlProtocolVersion":1,"name":"Snapserver","protocolVersion":1,"version":"0.10.0"}},"streams":[{"id":"stream 1","status":"idle","uri":{"fragment":"","host":"","path":"/tmp/snapfifo","query":{"chunk_ms":"20","codec":"flac","name":"stream 1","sampleformat":"48000:16:2"},"raw":"pipe:///tmp/snapfifo?name=stream 1","scheme":"pipe"}},{"id":"stream 2","status":"idle","uri":{"fragment":"","host":"","path":"/tmp/snapfifo","query":{"chunk_ms":"20","codec":"flac","name":"stream 2","sampleformat":"48000:16:2"},"raw":"pipe:///tmp/snapfifo?name=stream 2","scheme":"pipe"}}]}}}
 ```
+
+### Server.GetActivityLog
+
+Read the latest 1,000 changes retained by Snapserver. The server saves the log
+to `activity.json` in its data directory about two seconds after a change and
+on clean shutdown. This method is available over HTTP, WebSocket, and raw TCP.
+Activity entries are returned only in response to this request. The standard
+`snapserver` executable disables native authorization, so anyone with access
+to its control API can query the log.
+
+```json
+{"id":42,"jsonrpc":"2.0","method":"Server.GetActivityLog","params":{"after_id":0,"limit":100}}
+```
+
+Both parameters are optional. `after_id` defaults to 0 and excludes events up
+to and including that ID. `limit` defaults to 100 and accepts integers from 1
+to 1,000. Events arrive in ascending ID order. Use the last returned event ID
+as `after_id` to load the next page or poll for activity. `oldest_id` and
+`latest_id` describe the retained history and are `null` when it is empty.
+If `oldest_id` exceeds the requested cursor by more than one, entries between
+the cursor and the oldest retained event are unavailable.
+If the most recent known ID is greater than `latest_id` after an unexpected
+restart, load the retained history again without a cursor.
+
+```json
+{
+  "id":42,
+  "jsonrpc":"2.0",
+  "result":{
+    "events":[{
+      "id":1,
+      "timestamp_ms":1796749200000,
+      "method":"Client.SetVolume",
+      "target_type":"client",
+      "target_id":"kitchen",
+      "actor":{"ip":"192.0.2.24","transport":"ws","user_agent":"Example browser","controller_name":"Kitchen panel"},
+      "before":{"percent":70,"muted":false},
+      "after":{"percent":45,"muted":true}
+    }],
+    "has_more":false,
+    "oldest_id":1,
+    "latest_id":1
+  }
+}
+```
+
+`timestamp_ms` is Unix time in milliseconds. `actor.ip` is the address of the
+connection observed by Snapserver, or `null` if unavailable. A reverse proxy
+appears as that connection's peer. HTTP and WebSocket clients can supply
+`actor.user_agent`, which is limited to 256 characters. Control transports
+are `tcp`, `http`, `https`, `ws` and `wss`. Volume or mute reported by
+Snapclient appears as `Client.ReportVolume` with transport `snapclient` and
+a client-reported `actor.client_id`. The user agent and client ID are
+self-reported. Builds with native authorization enabled require permission
+for `Server.GetActivityLog` and include `actor.username` when the actor is
+authenticated.
+
+#### Declaring a controller name
+
+Control clients can include `params.controller_name` with the JSON-RPC
+mutations listed below. Snapserver records it as `actor.controller_name`
+on the resulting event.
+Each request carries its own name, including requests in a batch or requests
+sent through a shared proxy connection.
+
+```json
+{"id":43,"jsonrpc":"2.0","method":"Client.SetVolume","params":{"id":"kitchen","volume":{"percent":45,"muted":true},"controller_name":"Kitchen panel"}}
+```
+
+The name is a self-reported label. After trimming leading and trailing spaces,
+it must contain 1 to 128 UTF-8 bytes and no ASCII control characters.
+Invalid names return JSON-RPC error `-32602` before any change is applied.
+
+| Event | `before` and `after` |
+| --- | --- |
+| `Client.SetVolume`, `Client.ReportVolume` | Volume object with `percent` and `muted` |
+| `Group.SetMute` | Boolean mute state |
+| `Group.SetStream` | Stream IDs |
+| `Client.SetName`, `Group.SetName` | Configured names |
+| `Client.SetLatency` | Latency in milliseconds |
+| `Group.SetClients` | Client IDs belonging to the targeted group |
+| `Server.DeleteClient` | Previous group ID and `null` |
+
+Failed requests and requests that leave the recorded value unchanged do not
+add events.
 
 ### Server.DeleteClient
 
