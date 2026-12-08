@@ -32,6 +32,7 @@
 // 3rd party headers
 
 // standard headers
+#include <algorithm>
 #include <chrono>
 #include <iostream>
 #include <memory>
@@ -56,6 +57,27 @@ json activityActor(const std::string& ip, const char* transport, const AuthInfo&
     if (authentication_enabled && auth.isAuthenticated() && !auth.username().empty())
         actor["username"] = auth.username();
     return actor;
+}
+
+std::string activityControllerName(const jsonrpcpp::Request& request)
+{
+    const auto& params = request.params();
+    if (!params.has("controller_name"))
+        return {};
+
+    const auto value = params.get("controller_name");
+    if (!value.is_string())
+        throw jsonrpcpp::InvalidParamsException("controller_name must be a string", request.id());
+
+    const auto& name = value.get_ref<const std::string&>();
+    const auto first = name.find_first_not_of(' ');
+    if (first == std::string::npos)
+        throw jsonrpcpp::InvalidParamsException("controller_name must not be empty", request.id());
+
+    auto trimmed = name.substr(first, name.find_last_not_of(' ') - first + 1);
+    if (trimmed.size() > 128 || std::any_of(trimmed.begin(), trimmed.end(), [](unsigned char ch) { return ch < 32 || ch == 127; }))
+        throw jsonrpcpp::InvalidParamsException("controller_name must be at most 128 bytes and contain no ASCII control characters", request.id());
+    return trimmed;
 }
 
 std::optional<json> activityValue(const std::string& method, const std::string& id)
@@ -212,6 +234,9 @@ void Server::processRequest(const jsonrpcpp::request_ptr& request, ControlSessio
                 auto actor = activityActor(session.peerIp(), session.transport(), authinfo, settings_.auth.enabled);
                 if (!session.userAgent().empty())
                     actor["user_agent"] = session.userAgent();
+                auto controller_name = activityControllerName(*request);
+                if (!controller_name.empty())
+                    actor["controller_name"] = std::move(controller_name);
                 req->execute(request, authinfo,
                              [this, request, id = id.get<std::string>(), before = std::move(*before), actor = std::move(actor),
                               on_response](jsonrpcpp::entity_ptr response, jsonrpcpp::notification_ptr notification)
@@ -290,7 +315,7 @@ void Server::onMessageReceived(std::shared_ptr<ControlSession> controlSession, c
     {
         jsonrpcpp::request_ptr request = dynamic_pointer_cast<jsonrpcpp::Request>(entity);
         const bool activity_query = request->method() == "Server.GetActivityLog";
-        processRequest(
+        return processRequest(
             request, *controlSession,
             [this, controlSession, response_handler, activity_query](const jsonrpcpp::entity_ptr& response, const jsonrpcpp::notification_ptr& notification)
         {

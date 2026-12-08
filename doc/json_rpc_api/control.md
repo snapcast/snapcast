@@ -427,7 +427,7 @@ restart, load the retained history again without a cursor.
       "method":"Client.SetVolume",
       "target_type":"client",
       "target_id":"kitchen",
-      "actor":{"ip":"192.0.2.24","transport":"ws","user_agent":"Example browser"},
+      "actor":{"ip":"192.0.2.24","transport":"ws","user_agent":"Example browser","controller_name":"Kitchen panel"},
       "before":{"percent":70,"muted":false},
       "after":{"percent":45,"muted":true}
     }],
@@ -448,6 +448,22 @@ a client-reported `actor.client_id`. The user agent and client ID are
 self-reported. Builds with native authorization enabled require permission
 for `Server.GetActivityLog` and include `actor.username` when the actor is
 authenticated.
+
+#### Declaring a controller name
+
+Control clients can include `params.controller_name` with the JSON-RPC
+mutations listed below. Snapserver records it as `actor.controller_name`
+on the resulting event.
+Each request carries its own name, including requests in a batch or requests
+sent through a shared proxy connection.
+
+```json
+{"id":43,"jsonrpc":"2.0","method":"Client.SetVolume","params":{"id":"kitchen","volume":{"percent":45,"muted":true},"controller_name":"Kitchen panel"}}
+```
+
+The name is a self-reported label. After trimming leading and trailing spaces,
+it must contain 1 to 128 UTF-8 bytes and no ASCII control characters.
+Invalid names return JSON-RPC error `-32602` before any change is applied.
 
 | Event | `before` and `after` |
 | --- | --- |

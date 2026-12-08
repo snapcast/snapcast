@@ -79,16 +79,19 @@ public:
     /// Sends a message to the client (asynchronous)
     virtual void sendAsync(const std::string& message) = 0;
 
+    /// @return the address observed on the control socket
     const std::string& peerIp() const
     {
         return peer_ip_;
     }
 
+    /// @return the control transport name
     const char* transport() const
     {
         return transport_;
     }
 
+    /// @return the client-provided user agent, if available
     const std::string& userAgent() const
     {
         return user_agent_;
@@ -98,6 +101,7 @@ public:
     AuthInfo authinfo;
 
 protected:
+    /// Capture a bounded, printable user agent for the activity log.
     void setUserAgent(std::string_view agent)
     {
         user_agent_.assign(agent.substr(0, 256));

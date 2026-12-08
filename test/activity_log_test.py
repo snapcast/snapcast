@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Run with python3 test/activity_log_test.py [path-to-snapserver]
 
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
+from http.client import HTTPConnection
 import json
 import pathlib
 import socket
@@ -10,7 +11,6 @@ import struct
 import sys
 import tempfile
 import time
-import urllib.request
 
 binary = sys.argv[1] if len(sys.argv) > 1 else "bin/snapserver"
 
@@ -26,13 +26,18 @@ def request(method, **params):
 
 
 def post(port, message):
+    with closing(HTTPConnection("127.0.0.1", port, timeout=2)) as connection:
+        return send_http(connection, message)
+
+
+def send_http(connection, message):
     headers = {
         "Content-Type": "application/json",
         "X-Forwarded-For": "203.0.113.10",
         "User-Agent": "Snapcast activity integration test",
     }
-    req = urllib.request.Request(f"http://127.0.0.1:{port}/jsonrpc", json.dumps(message).encode(), headers)
-    with urllib.request.urlopen(req, timeout=2) as response:
+    connection.request("POST", "/jsonrpc", json.dumps(message).encode(), headers)
+    with connection.getresponse() as response:
         return json.load(response)
 
 
@@ -93,11 +98,22 @@ def main():
             assert "result" in call("Server.GetStatus")
             initial = call("Server.GetActivityLog")
             assert initial.get("result", {}).get("events") == [], initial
-            volume = request("Client.SetVolume", id="speaker", volume={"percent": 48, "muted": True})
-            assert "result" in post(http, volume)
-            assert "result" in post(http, volume)
-            assert "error" in call("Group.SetStream", id="group", stream_id="missing")
-            assert "result" in call("Group.SetStream", id="group", stream_id="Second")
+            with closing(HTTPConnection("127.0.0.1", http, timeout=2)) as connection:
+                for invalid_name in (None, 42, "   ", "Room\nPanel", "x" * 129):
+                    invalid = request("Group.SetName", id="group", name="Should not apply", controller_name=invalid_name)
+                    reply = send_http(connection, invalid)
+                    assert reply.get("error", {}).get("code") == -32602, reply
+
+                volume = request("Client.SetVolume", id="speaker", volume={"percent": 48, "muted": True},
+                                 controller_name="  Teléfono de sala  ")
+                assert "result" in send_http(connection, volume)
+                assert "result" in send_http(connection, volume)
+                assert "error" in send_http(connection, request("Group.SetStream", id="group", stream_id="missing"))
+                peer_socket = connection.sock
+                stream_change = request("Group.SetStream", id="group", stream_id="Second", controller_name="Home Assistant")
+                assert "result" in send_http(connection, stream_change)
+                assert "result" in send_http(connection, request("Group.SetName", id="group", name="Sala"))
+                assert peer_socket is not None and connection.sock is peer_socket
             with socket.create_connection(("127.0.0.1", tcp), timeout=2) as sock, sock.makefile("rwb") as control:
                 def tcp_call(method, **params):
                     control.write(json.dumps(request(method, **params)).encode() + b"\n")
@@ -107,7 +123,7 @@ def main():
                         if reply.get("id") == method:
                             return reply
 
-                assert "result" in tcp_call("Group.SetMute", id="group", mute=True)
+                assert "result" in tcp_call("Group.SetMute", id="group", mute=True, controller_name="Control CLI")
             assert call("Server.GetActivityLog", limit=0)["error"]["code"] == -32602
             assert call("Server.GetActivityLog", after_id=-1)["error"]["code"] == -32602
             first_page = call("Server.GetActivityLog", limit=1)["result"]
@@ -120,12 +136,19 @@ def main():
             assert first["actor"]["ip"] == "127.0.0.1"
             assert first["actor"]["user_agent"] == "Snapcast activity integration test"
             assert first["actor"]["transport"] == "http"
+            assert first["actor"]["controller_name"] == "Teléfono de sala"
             remaining = call("Server.GetActivityLog", after_id=first["id"])["result"]
             assert not remaining["has_more"]
-            assert [e["method"] for e in remaining["events"]] == ["Group.SetStream", "Group.SetMute"]
-            assert remaining["events"][0]["before"] == "First"
-            assert remaining["events"][0]["after"] == "Second"
-            assert remaining["events"][1]["actor"] == {"ip": "127.0.0.1", "transport": "tcp"}
+            stream_event, name_event, mute_event = remaining["events"]
+            assert stream_event["method"] == "Group.SetStream"
+            assert stream_event["before"] == "First"
+            assert stream_event["after"] == "Second"
+            assert stream_event["actor"]["ip"] == first["actor"]["ip"]
+            assert stream_event["actor"]["controller_name"] == "Home Assistant"
+            assert name_event["method"] == "Group.SetName" and name_event["before"] == "Living room"
+            assert "controller_name" not in name_event["actor"]
+            assert mute_event["method"] == "Group.SetMute"
+            assert mute_event["actor"] == {"ip": "127.0.0.1", "transport": "tcp", "controller_name": "Control CLI"}
             last_id = remaining["events"][-1]["id"]
 
             # Keep control traffic running while the history flushes to disk.
@@ -141,7 +164,8 @@ def main():
 
         with server(directory) as (http, tcp, stream):
             persisted = post(http, request("Server.GetActivityLog"))["result"]["events"]
-            assert [e["id"] for e in persisted] == [last_id - 2, last_id - 1, last_id]
+            assert [e["id"] for e in persisted] == [last_id - 3, last_id - 2, last_id - 1, last_id]
+            assert persisted[0]["actor"]["controller_name"] == "Teléfono de sala"
             assert "result" in post(http, request("Group.SetMute", id="group", mute=False))
             newest, = post(http, request("Server.GetActivityLog", after_id=last_id))["result"]["events"]
             assert newest["id"] == last_id + 1 and newest["after"] is False
@@ -188,7 +212,7 @@ def main():
             assert retained["latest_id"] == reported["id"] + 1001
 
             changes = [
-                request("Client.SetName", id="speaker", name="Kitchen"),
+                request("Client.SetName", id="speaker", name="Kitchen", controller_name="Setup"),
                 request("Client.SetLatency", id="speaker", latency=50),
                 request("Group.SetName", id="group", name="Downstairs"),
                 request("Group.SetClients", id="group", clients=[]),
@@ -198,6 +222,7 @@ def main():
             events = post(http, request("Server.GetActivityLog", after_id=retained["latest_id"]))["result"]["events"]
             assert [event["method"] for event in events] == [change["method"] for change in changes]
             assert [event["after"] for event in events] == ["Kitchen", 50, "Downstairs", [], None]
+            assert [event["actor"].get("controller_name") for event in events] == ["Setup", None, None, None, None]
 
     print("Snapcast activity attribution, paging, retention, and restart verified")
 

@@ -442,6 +442,7 @@ public:
     /// @return complete server status, including @p streams
     json getServerStatus(const json& streams) const;
 
+    /// Maximum number of activity events retained.
     static constexpr std::size_t activity_limit = 1000;
     /// Record an actual change with its origin and both values.
     bool recordActivity(const std::string& method, const char* target_type, const std::string& target_id, json before, json after, json actor);
