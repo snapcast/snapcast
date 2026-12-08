@@ -403,6 +403,16 @@ public:
 };
 
 
+/// "Server.GetActivityLog" request
+class ServerGetActivityLogRequest : public Request
+{
+public:
+    explicit ServerGetActivityLogRequest(const Server& server);
+    void execute(const jsonrpcpp::request_ptr& request, AuthInfo& authinfo, const OnResponse& on_response) override;
+    Description description() const override;
+};
+
+
 /// "Server.DeleteClient" request
 class ServerDeleteClientRequest : public Request
 {

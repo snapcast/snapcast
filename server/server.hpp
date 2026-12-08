@@ -84,13 +84,17 @@ private:
     void onResync(const PcmStream* pcmStream, double ms) override;
 
 private:
-    void processRequest(const jsonrpcpp::request_ptr& request, AuthInfo& authinfo, const Request::OnResponse& on_response) const;
+    void processRequest(const jsonrpcpp::request_ptr& request, ControlSession& session, const Request::OnResponse& on_response);
     /// Save the server state deferred to prevent blocking and lower disk io
     /// @param deferred the delay after the last call to saveConfig
     void saveConfig(const std::chrono::milliseconds& deferred = std::chrono::seconds(2));
+    /// Schedule a disk flush without extending the wait on subsequent changes.
+    /// Called with Config::getMutex() held.
+    void scheduleActivitySave();
 
     boost::asio::io_context& io_context_;
     boost::asio::steady_timer config_timer_;
+    boost::asio::steady_timer activity_timer_;
 
     ServerSettings settings_;
     Queue<std::shared_ptr<msg::BaseMessage>> messages_;

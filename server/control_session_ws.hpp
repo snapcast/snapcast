@@ -54,10 +54,10 @@ class ControlSessionWebsocket : public ControlSession
 public:
 #ifdef HAS_OPENSSL
     /// c'tor for ssl websockets. Received message from the client are passed to ControlMessageReceiver
-    ControlSessionWebsocket(ControlMessageReceiver* receiver, ssl_websocket&& ssl_ws, const ServerSettings& settings);
+    ControlSessionWebsocket(ControlMessageReceiver* receiver, ssl_websocket&& ssl_ws, const ServerSettings& settings, std::string_view agent);
 #endif
     /// c'tor for TCP websockets. Received message from the client are passed to ControlMessageReceiver
-    ControlSessionWebsocket(ControlMessageReceiver* receiver, tcp_websocket&& tcp_ws, const ServerSettings& settings);
+    ControlSessionWebsocket(ControlMessageReceiver* receiver, tcp_websocket&& tcp_ws, const ServerSettings& settings, std::string_view agent);
     ~ControlSessionWebsocket() override;
     void start() override;
     void stop() override;

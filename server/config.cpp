@@ -27,6 +27,9 @@
 
 // standard headers
 #include <cerrno>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
 #include <fcntl.h>
 #include <fstream>
 #include <sys/stat.h>
@@ -64,6 +67,7 @@ void Config::init(const std::string& root_directory, const std::string& user, co
         throw SnapException("failed to create persistent settings directory: \"" + dir + "\": " + cpt::to_string(errno));
 
     filename_ = dir + "server.json";
+    activity_filename_ = dir + "activity.json";
     LOG(DEBUG) << "Internal persistent settings file: \"" << filename_ << "\"\n";
 
     int fd;
@@ -114,6 +118,7 @@ void Config::init(const std::string& root_directory, const std::string& user, co
     {
         LOG(ERROR) << "Error reading config: " << e.what() << "\n";
     }
+    loadActivityLog();
 }
 
 
@@ -127,6 +132,124 @@ void Config::save()
     // ofs << std::setw(4) << clients;
     ofs << clients;
     ofs.close();
+    saveActivityLog();
+}
+
+
+bool Config::recordActivity(const std::string& method, const char* target_type, const std::string& target_id, json before, json after, json actor)
+{
+    if (before == after)
+        return false;
+
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
+    const auto now = std::chrono::system_clock::now().time_since_epoch();
+    const auto timestamp_ms = std::chrono::duration_cast<std::chrono::milliseconds>(now).count();
+    activity_.push_back({{"id", activity_id_ + 1},
+                         {"timestamp_ms", timestamp_ms},
+                         {"method", method},
+                         {"target_type", target_type},
+                         {"target_id", target_id},
+                         {"before", std::move(before)},
+                         {"after", std::move(after)},
+                         {"actor", std::move(actor)}});
+    ++activity_id_;
+    if (activity_.size() > activity_limit)
+        activity_.pop_front();
+    activity_dirty_ = true;
+    return true;
+}
+
+
+json Config::getActivityLog(uint64_t after_id, std::size_t limit) const
+{
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
+    json events = json::array();
+    bool has_more = false;
+    for (const auto& event : activity_)
+    {
+        if (event["id"].get<uint64_t>() <= after_id)
+            continue;
+        if (events.size() == limit)
+        {
+            has_more = true;
+            break;
+        }
+        events.push_back(event);
+    }
+    return {{"events", std::move(events)},
+            {"has_more", has_more},
+            {"oldest_id", activity_.empty() ? json(nullptr) : activity_.front()["id"]},
+            {"latest_id", activity_.empty() ? json(nullptr) : activity_.back()["id"]}};
+}
+
+
+void Config::loadActivityLog()
+{
+    std::ifstream file(activity_filename_);
+    if (!file)
+        return;
+
+    try
+    {
+        json events;
+        file >> events;
+        if (!events.is_array())
+            throw std::runtime_error("expected an array of activity events");
+
+        std::deque<json> activity;
+        uint64_t last_id = 0;
+        for (auto& event : events)
+        {
+            const auto& id = event.at("id");
+            if (!id.is_number_unsigned() || id.get<uint64_t>() <= last_id)
+                throw std::runtime_error("invalid activity event ID");
+            last_id = id.get<uint64_t>();
+            activity.push_back(std::move(event));
+            if (activity.size() > activity_limit)
+                activity.pop_front();
+        }
+        activity_ = std::move(activity);
+        activity_id_ = last_id;
+    }
+    catch (const std::exception& e)
+    {
+        LOG(ERROR) << "Error reading activity log: " << e.what() << "\n";
+    }
+}
+
+
+void Config::saveActivityLog()
+{
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
+    if (!activity_dirty_)
+        return;
+
+    // Write to a private file, then atomically replace the previous snapshot.
+    const auto contents = json(activity_).dump();
+    std::string temporary = activity_filename_ + ".XXXXXX";
+    const int fd = mkstemp(temporary.data());
+    if (fd == -1)
+    {
+        LOG(ERROR) << "Could not create temporary activity log (error " << errno << ")\n";
+        return;
+    }
+
+    bool written = false;
+    if (FILE* file = fdopen(fd, "w"))
+    {
+        written = std::fwrite(contents.data(), 1, contents.size(), file) == contents.size();
+        written = std::fclose(file) == 0 && written;
+    }
+    else
+        close(fd);
+
+    if (written && std::rename(temporary.c_str(), activity_filename_.c_str()) == 0)
+        activity_dirty_ = false;
+    else
+    {
+        LOG(ERROR) << "Could not save the activity log (error " << errno << ")\n";
+        std::remove(temporary.c_str());
+    }
 }
 
 

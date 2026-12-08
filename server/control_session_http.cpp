@@ -153,14 +153,14 @@ std::string path_cat(boost::beast::string_view base, boost::beast::string_view p
 
 #ifdef HAS_OPENSSL
 ControlSessionHttp::ControlSessionHttp(ControlMessageReceiver* receiver, ssl_socket&& socket, const ServerSettings& settings)
-    : ControlSession(receiver, settings), ssl_socket_(std::move(socket)), settings_(settings), is_ssl_(true)
+    : ControlSession(receiver, settings, socket.next_layer(), "https"), ssl_socket_(std::move(socket)), settings_(settings), is_ssl_(true)
 {
     LOG(DEBUG, LOG_TAG) << "ControlSessionHttp, mode: ssl, Local IP: " << ssl_socket_->next_layer().local_endpoint().address().to_string() << "\n";
 }
 #endif
 
 ControlSessionHttp::ControlSessionHttp(ControlMessageReceiver* receiver, tcp_socket&& socket, const ServerSettings& settings)
-    : ControlSession(receiver, settings), tcp_socket_(std::move(socket)), settings_(settings), is_ssl_(false)
+    : ControlSession(receiver, settings, socket, "http"), tcp_socket_(std::move(socket)), settings_(settings), is_ssl_(false)
 {
     LOG(DEBUG, LOG_TAG) << "ControlSessionHttp, mode: tcp, Local IP: " << tcp_socket_->local_endpoint().address().to_string() << "\n";
 }
@@ -268,6 +268,8 @@ void ControlSessionHttp::handle_request(http::request<Body, http::basic_fields<A
         if (req.target() != "/jsonrpc")
             return send(bad_request("Illegal request-target"));
 
+        const auto agent = req[http::field::user_agent];
+        setUserAgent(std::string_view(agent.data(), agent.size()));
         std::string request = req.body();
         return message_receiver_->onMessageReceived(shared_from_this(), request, [req = std::move(req), send = std::move(send)](const std::string& response)
         {
@@ -417,7 +419,9 @@ void ControlSessionHttp::on_read(beast::error_code ec, std::size_t bytes_transfe
                     {
                         if (req_.target() == "/jsonrpc")
                         {
-                            auto ws_session = make_shared<ControlSessionWebsocket>(message_receiver_, std::move(*ws), settings_);
+                            const auto agent = req_[http::field::user_agent];
+                            auto ws_session = make_shared<ControlSessionWebsocket>(message_receiver_, std::move(*ws), settings_,
+                                                                                   std::string_view(agent.data(), agent.size()));
                             message_receiver_->onNewSession(std::move(ws_session));
                         }
                         else // if (req_.target() == "/stream")
@@ -444,7 +448,9 @@ void ControlSessionHttp::on_read(beast::error_code ec, std::size_t bytes_transfe
                     {
                         if (req_.target() == "/jsonrpc")
                         {
-                            auto ws_session = make_shared<ControlSessionWebsocket>(message_receiver_, std::move(*ws), settings_);
+                            const auto agent = req_[http::field::user_agent];
+                            auto ws_session = make_shared<ControlSessionWebsocket>(message_receiver_, std::move(*ws), settings_,
+                                                                                   std::string_view(agent.data(), agent.size()));
                             message_receiver_->onNewSession(std::move(ws_session));
                         }
                         else // if (req_.target() == "/stream")

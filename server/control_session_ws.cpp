@@ -33,16 +33,22 @@ static constexpr auto LOG_TAG = "ControlSessionWS";
 
 
 #ifdef HAS_OPENSSL
-ControlSessionWebsocket::ControlSessionWebsocket(ControlMessageReceiver* receiver, ssl_websocket&& ssl_ws, const ServerSettings& settings)
-    : ControlSession(receiver, settings), ssl_ws_(std::move(ssl_ws)), strand_(boost::asio::make_strand(ssl_ws_->get_executor())), is_ssl_(true)
+ControlSessionWebsocket::ControlSessionWebsocket(ControlMessageReceiver* receiver, ssl_websocket&& ssl_ws, const ServerSettings& settings,
+                                                 std::string_view agent)
+    : ControlSession(receiver, settings, ssl_ws.next_layer().next_layer(), "wss"), ssl_ws_(std::move(ssl_ws)),
+      strand_(boost::asio::make_strand(ssl_ws_->get_executor())), is_ssl_(true)
 {
+    setUserAgent(agent);
     LOG(DEBUG, LOG_TAG) << "ControlSessionWebsocket, mode: ssl\n";
 }
 #endif
 
-ControlSessionWebsocket::ControlSessionWebsocket(ControlMessageReceiver* receiver, tcp_websocket&& tcp_ws, const ServerSettings& settings)
-    : ControlSession(receiver, settings), tcp_ws_(std::move(tcp_ws)), strand_(boost::asio::make_strand(tcp_ws_->get_executor())), is_ssl_(false)
+ControlSessionWebsocket::ControlSessionWebsocket(ControlMessageReceiver* receiver, tcp_websocket&& tcp_ws, const ServerSettings& settings,
+                                                 std::string_view agent)
+    : ControlSession(receiver, settings, tcp_ws.next_layer(), "ws"), tcp_ws_(std::move(tcp_ws)), strand_(boost::asio::make_strand(tcp_ws_->get_executor())),
+      is_ssl_(false)
 {
+    setUserAgent(agent);
 #ifndef HAS_OPENSSL
     std::ignore = is_ssl_;
 #endif
