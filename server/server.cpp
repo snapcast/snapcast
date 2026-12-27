@@ -224,6 +224,8 @@ void Server::onMessageReceived(std::shared_ptr<ControlSession> controlSession, c
             }
             return response_handler("");
         });
+        // The response handler is called by processRequest, a second (empty) response would break HTTP connections
+        return;
     }
     else if (entity->is_batch())
     {

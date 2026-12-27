@@ -31,7 +31,8 @@ a single `POST` request or (2) create a long-lived `WebSocket`.
 For simple tests, you can fire JSON commands directly within your browser.
 One-shot `POST` requests receive only the immediate response of the request,
 whereas long-lived `WebSocket`s will also receive Notifications similar to the
-telnet connection above:
+telnet connection above.
+Every `POST` request gets exactly one response:
 
 ```js
 
