@@ -150,6 +150,8 @@ public:
     virtual const std::string& getName() const;
     /// @return the id of the stream
     virtual const std::string& getId() const;
+    /// Set the name that is shown to the user, an empty @p name restores the one from the uri. Doesn't change name and id
+    void setDisplayName(const std::string& name);
     /// @return the sample format of the stream
     virtual const SampleFormat& getSampleFormat() const;
     /// @return the codec of the stream
@@ -244,6 +246,8 @@ protected:
     std::unique_ptr<encoder::Encoder> encoder_;
     /// Name of this stream
     std::string name_;
+    /// Name shown to the user, set via RPC
+    std::string display_name_;
     /// Stream state
     std::atomic<ReaderState> state_;
     /// Stream properies

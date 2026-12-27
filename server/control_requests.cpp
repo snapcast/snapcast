@@ -23,6 +23,7 @@
 #include "common/aixlog.hpp"
 #include "common/message/server_settings.hpp"
 #include "common/utils/file_utils.hpp"
+#include "common/utils/string_utils.hpp"
 #include "jsonrpcpp.hpp"
 #include "server.hpp"
 #include "streamreader/pcm_stream.hpp"
@@ -120,6 +121,7 @@ ControlRequestFactory::ControlRequestFactory(const Server& server)
     add_request(std::make_shared<StreamSetPropertyRequest>(server));
     add_request(std::make_shared<StreamAddRequest>(server));
     add_request(std::make_shared<StreamRemoveRequest>(server));
+    add_request(std::make_shared<StreamSetNameRequest>(server));
 
     // Server requests
     add_request(std::make_shared<ServerGetRpcVersionRequest>(server));
@@ -880,6 +882,44 @@ void StreamRemoveRequest::execute(const jsonrpcpp::request_ptr& request, AuthInf
 Request::Description StreamRemoveRequest::description() const
 {
     return {"Remove a stream"};
+}
+
+
+
+StreamSetNameRequest::StreamSetNameRequest(const Server& server) : StreamRequest(server, "Stream.SetName")
+{
+}
+
+void StreamSetNameRequest::execute(const jsonrpcpp::request_ptr& request, AuthInfo& authinfo, const OnResponse& on_response)
+{
+    // clang-format off
+    // Request:      {"id":4,"jsonrpc":"2.0","method":"Stream.SetName","params":{"id":"Spotify","name":"Kitchen radio"}}
+    // Response:     {"id":4,"jsonrpc":"2.0","result":{"name":"Kitchen radio"}}
+    // Notification: {"jsonrpc":"2.0","method":"Stream.OnUpdate","params":{"id":"Spotify","stream":{"id":"Spotify","status":"idle","uri":{"query":{"display_name":"Kitchen radio","name":"Spotify"}}}}}
+    // clang-format on
+    checkParams(request, {"id", "name"});
+
+    std::ignore = authinfo;
+
+    // The id of the stream is not changed: groups and players like Music Assistant refer to it
+    PcmStreamPtr stream = getStream(getStreamManager(), request);
+    const auto name = utils::string::trim_copy(request->params().get<std::string>("name"));
+    LOG(INFO, LOG_TAG) << "Stream.SetName(" << stream->getId() << ", " << name << ")\n";
+    Config::instance().setStreamName(stream->getId(), name);
+    stream->setDisplayName(name);
+
+    // Setup response
+    Json result;
+    result["name"] = name;
+    auto response = std::make_shared<jsonrpcpp::Response>(*request, result);
+    auto notification = std::make_shared<jsonrpcpp::Notification>("Stream.OnUpdate", jsonrpcpp::Parameter("id", stream->getId(), "stream", stream->toJson()));
+    on_response(std::move(response), std::move(notification));
+}
+
+Request::Description StreamSetNameRequest::description() const
+{
+    return {"Set the display name of a stream",
+            {{"id", Description::Type::string, "id of the stream"}, {"name", Description::Type::string, "new name, empty to restore the default"}}};
 }
 
 
