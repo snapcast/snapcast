@@ -211,7 +211,8 @@ void PipeWirePlayer::worker()
     while (active_)
     {
         LOG(DEBUG, LOG_TAG) << "Starting main loop\n";
-        int res = pw_main_loop_run(pw_main_loop_);
+        // The main loop is null if the last attempt to initialize PipeWire failed
+        int res = (pw_main_loop_ != nullptr) ? pw_main_loop_run(pw_main_loop_) : -1;
         const SEVERITY severity = active_ ? SEVERITY::ERROR : SEVERITY::DEBUG;
         LOG(severity, LOG_TAG) << "PipeWire main loop exited with result: " << res << "\n";
         if (active_)
@@ -219,6 +220,10 @@ void PipeWirePlayer::worker()
             // sleep and run the main loop again
             LOG(INFO, LOG_TAG) << "Still active, sleeping before running the main loop again\n";
             this_thread::sleep_for(100ms);
+            std::lock_guard<std::mutex> lock(loop_mutex_);
+            if (!active_)
+                break;
+
             try
             {
                 uninitPipewire();
@@ -238,6 +243,7 @@ void PipeWirePlayer::worker()
             }
         }
     }
+    worker_done_ = true;
 }
 
 
@@ -251,6 +257,7 @@ void PipeWirePlayer::start()
 {
     LOG(DEBUG, LOG_TAG) << "Start\n";
     initPipewire();
+    worker_done_ = false;
     Player::start();
 }
 
@@ -258,7 +265,21 @@ void PipeWirePlayer::start()
 void PipeWirePlayer::stop()
 {
     LOG(INFO, LOG_TAG) << "Stop\n";
-    Player::stop();
+    active_ = false;
+    // Quit the main loop explicitly: onProcess is not called anymore if PipeWire doesn't process the stream,
+    // e.g. because it was restarted, and joining the thread would block forever.
+    // Repeat it until the worker is done, because quit has no effect if the worker is just about to run the loop
+    while (!worker_done_)
+    {
+        {
+            std::lock_guard<std::mutex> lock(loop_mutex_);
+            if (pw_main_loop_ != nullptr)
+                pw_main_loop_quit(pw_main_loop_);
+        }
+        this_thread::sleep_for(5ms);
+    }
+    if (playerThread_.joinable())
+        playerThread_.join();
     uninitPipewire();
 }
 
