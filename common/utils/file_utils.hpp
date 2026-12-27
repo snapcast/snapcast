@@ -45,6 +45,11 @@ std::optional<std::filesystem::path> isInDirectory(std::filesystem::path filenam
 void do_chown(const std::string& file_path, const std::string& user_name, const std::string& group_name);
 /// make recursice directory
 int mkdirRecursive(const char* path, mode_t mode);
+/// Replace the content of @p filename with @p content in a crash safe way: after a power loss the file has either the old or the new content.
+/// The content is written to a temporary file in the same directory, flushed to disk and renamed to @p filename.
+/// If the file cannot be replaced (e.g. read-only directory or bind mounted file), it will be overwritten in place.
+/// @throw std::runtime_error on failure
+void writeFileAtomic(const std::string& filename, const std::string& content);
 #endif
 
 } // namespace utils::file

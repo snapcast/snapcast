@@ -35,11 +35,19 @@
 
 // standard headers
 #include <cstddef>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
+#include <iterator>
 #include <optional>
 #include <regex>
+#include <stdexcept>
 #include <system_error>
 #include <vector>
+
+#ifndef WINDOWS
+#include <unistd.h>
+#endif
 
 
 using namespace std;
@@ -252,6 +260,49 @@ TEST_CASE("JWT")
         REQUIRE(jwt.getIat().value() == std::chrono::system_clock::from_time_t(1516239022));
         REQUIRE(!jwt.getExp().has_value());
     }
+}
+#endif
+
+
+#ifndef WINDOWS
+TEST_CASE("Write file atomic")
+{
+    namespace fs = std::filesystem;
+    const auto dir = fs::temp_directory_path() / ("snapcast_test_" + std::to_string(::getpid()));
+    fs::create_directories(dir);
+    const auto file = dir / "server.json";
+    auto read = [](const fs::path& path)
+    {
+        std::ifstream ifs(path);
+        return std::string(std::istreambuf_iterator<char>(ifs), {});
+    };
+
+    // create a new file
+    utils::file::writeFileAtomic(file.native(), "a longer first content");
+    REQUIRE(read(file) == "a longer first content");
+
+    // replace existing content, keep permissions, don't leave a temporary file
+    fs::permissions(file, fs::perms::owner_read | fs::perms::owner_write);
+    utils::file::writeFileAtomic(file.native(), "second");
+    REQUIRE(read(file) == "second");
+    REQUIRE(fs::status(file).permissions() == (fs::perms::owner_read | fs::perms::owner_write));
+    REQUIRE(!fs::exists(file.native() + ".tmp"));
+
+    // symlinks are preserved
+    const auto link = dir / "link.json";
+    fs::create_symlink(file, link);
+    utils::file::writeFileAtomic(link.native(), "third");
+    REQUIRE(fs::is_symlink(link));
+    REQUIRE(read(file) == "third");
+
+    // temporary file cannot be created: overwrite in place
+    fs::create_directory(file.native() + ".tmp");
+    utils::file::writeFileAtomic(file.native(), "fourth");
+    REQUIRE(read(file) == "fourth");
+
+    REQUIRE_THROWS_AS(utils::file::writeFileAtomic((dir / "missing" / "file").native(), "x"), std::runtime_error);
+
+    fs::remove_all(dir);
 }
 #endif
 

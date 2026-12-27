@@ -35,6 +35,7 @@
 // 3rd party headers
 #include <boost/asio/io_context.hpp>
 #include <boost/asio/steady_timer.hpp>
+#include <boost/asio/thread_pool.hpp>
 
 // standard headers
 #include <memory>
@@ -91,6 +92,8 @@ private:
 
     boost::asio::io_context& io_context_;
     boost::asio::steady_timer config_timer_;
+    /// Writes the config, to not block the threads of the io_context_ on slow disks
+    boost::asio::thread_pool config_writer_{1};
 
     ServerSettings settings_;
     Queue<std::shared_ptr<msg::BaseMessage>> messages_;

@@ -66,6 +66,7 @@ void Config::init(const std::string& root_directory, const std::string& user, co
     filename_ = dir + "server.json";
     LOG(DEBUG) << "Internal persistent settings file: \"" << filename_ << "\"\n";
 
+    const bool file_exists = utils::file::exists(filename_);
     int fd;
     if ((fd = open(filename_.c_str(), O_RDWR | O_CREAT, S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH)) == -1)
     {
@@ -92,7 +93,10 @@ void Config::init(const std::string& root_directory, const std::string& user, co
     try
     {
         ifstream ifs(filename_, std::ifstream::in);
-        if (ifs.good() && (ifs.peek() != std::ifstream::traits_type::eof()))
+        const bool is_empty = (ifs.peek() == std::ifstream::traits_type::eof());
+        if (file_exists && is_empty)
+            LOG(WARNING) << "Settings file \"" << filename_ << "\" is empty, starting with default settings\n";
+        if (ifs.good() && !is_empty)
         {
             json j;
             ifs >> j;
@@ -119,14 +123,30 @@ void Config::init(const std::string& root_directory, const std::string& user, co
 
 void Config::save()
 {
-    std::lock_guard<std::recursive_mutex> lock(mutex_);
-    if (filename_.empty())
-        init();
-    std::ofstream ofs(filename_.c_str(), std::ofstream::out | std::ofstream::trunc);
-    json clients = {{"ConfigVersion", 2}, {"Groups", getGroupsJson()}};
-    // ofs << std::setw(4) << clients;
-    ofs << clients;
-    ofs.close();
+    // Serializes concurrent saves, so that the file always ends up with the latest state
+    std::lock_guard<std::mutex> save_lock(save_mutex_);
+    try
+    {
+        std::string filename;
+        std::string content;
+        {
+            // Groups and clients are modified while holding "client_mutex_", they must not change while they are serialized
+            std::lock_guard<std::mutex> client_lock(client_mutex_);
+            std::lock_guard<std::recursive_mutex> lock(mutex_);
+            if (filename_.empty())
+                init();
+            filename = filename_;
+            json clients = {{"ConfigVersion", 2}, {"Groups", getGroupsJson()}};
+            content = clients.dump();
+        }
+
+        // Write without holding the locks: a slow disk must not block audio and time sync
+        utils::file::writeFileAtomic(filename, content);
+    }
+    catch (const std::exception& e)
+    {
+        LOG(ERROR) << "Failed to save config: " << e.what() << "\n";
+    }
 }
 
 

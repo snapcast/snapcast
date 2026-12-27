@@ -30,6 +30,7 @@
 #include "jsonrpcpp.hpp"
 
 // 3rd party headers
+#include <boost/asio/post.hpp>
 
 // standard headers
 #include <chrono>
@@ -43,6 +44,13 @@ using namespace streamreader;
 using json = nlohmann::json;
 
 static constexpr auto LOG_TAG = "Server";
+
+
+/// @return true if the JSON-RPC @p method only reads ("Server.GetStatus", "Client.GetStatus", ...), i.e. there is nothing to save
+static bool isReadOnly(const std::string& method)
+{
+    return method.find(".Get") != std::string::npos;
+}
 
 
 
@@ -203,14 +211,16 @@ void Server::onMessageReceived(std::shared_ptr<ControlSession> controlSession, c
     {
         jsonrpcpp::request_ptr request = dynamic_pointer_cast<jsonrpcpp::Request>(entity);
         processRequest(request, controlSession->authinfo,
-                       [this, controlSession, response_handler](const jsonrpcpp::entity_ptr& response, const jsonrpcpp::notification_ptr& notification)
+                       [this, controlSession, response_handler, read_only = isReadOnly(request->method())](const jsonrpcpp::entity_ptr& response,
+                                                                                                           const jsonrpcpp::notification_ptr& notification)
         {
             // if (controlSession->authinfo.isAuthenticated())
             // {
             //     LOG(INFO, LOG_TAG) << "Request auth info - username: " << controlSession->authinfo->username()
             //                        << ", valid: " << controlSession->authinfo->valid() << "\n";
             // }
-            saveConfig();
+            if (!read_only)
+                saveConfig();
             ////cout << "Request:      " << request->to_json().dump() << "\n";
             if (notification)
             {
@@ -234,11 +244,13 @@ void Server::onMessageReceived(std::shared_ptr<ControlSession> controlSession, c
         ////cout << "Batch: " << batch->to_json().dump() << "\n";
         jsonrpcpp::Batch responseBatch;
         jsonrpcpp::Batch notificationBatch;
+        bool read_only = true;
         for (const auto& batch_entity : batch->entities)
         {
             if (batch_entity->is_request())
             {
                 jsonrpcpp::request_ptr request = dynamic_pointer_cast<jsonrpcpp::Request>(batch_entity);
+                read_only = read_only && isReadOnly(request->method());
                 processRequest(request, controlSession->authinfo,
                                [controlSession, response_handler, &responseBatch, &notificationBatch](const jsonrpcpp::entity_ptr& response,
                                                                                                       const jsonrpcpp::notification_ptr& notification)
@@ -250,7 +262,8 @@ void Server::onMessageReceived(std::shared_ptr<ControlSession> controlSession, c
                 });
             }
         }
-        saveConfig();
+        if (!read_only)
+            saveConfig();
         if (!notificationBatch.entities.empty())
             controlServer_->send(notificationBatch.to_json().dump(), controlSession.get());
         if (!responseBatch.entities.empty())
@@ -433,12 +446,15 @@ void Server::saveConfig(const std::chrono::milliseconds& deferred)
     std::lock_guard<std::mutex> lock(mutex);
     config_timer_.cancel();
     config_timer_.expires_after(deferred);
-    config_timer_.async_wait([](const boost::system::error_code& ec)
+    config_timer_.async_wait([this](const boost::system::error_code& ec)
     {
         if (!ec)
         {
-            LOG(DEBUG, LOG_TAG) << "Saving config\n";
-            Config::instance().save();
+            boost::asio::post(config_writer_, []
+            {
+                LOG(DEBUG, LOG_TAG) << "Saving config\n";
+                Config::instance().save();
+            });
         }
     });
 }
