@@ -42,7 +42,7 @@ sudo apt-get install alsa-utils avahi-daemon libasound2-dev libavahi-client-dev 
 
 ```sh
 sudo pacman -S base-devel cmake
-sudo pacman -S alsa-lib avahi libvorbis opus-dev flac libsoxr alsa-utils boost expat openssl
+sudo pacman -S alsa-lib avahi libvorbis opus flac libsoxr alsa-utils boost expat openssl
 ```
 
 ### For Fedora (and probably RHEL, CentOS, & Scientific Linux, but untested)
