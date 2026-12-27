@@ -176,7 +176,7 @@ Any [json-rpc 2.0 conformant error](https://www.jsonrpc.org/specification#error_
   * `trackNumber`: [string] The track number on the album disc.
   * `url`: [string uri] The location of the media file.
   * `artUrl`: [string uri] The location of an image representing the track or album. Clients should not assume this will continue to exist when the media player stops giving out the URL.
-  * `artData`: [json] Base64 encoded image representing the track or album. if `artUrl` is not specified, Snapserver will decode and cache the image, and will publish the image via `artUrl`.
+  * `artData`: [json] Base64 encoded image representing the track or album. if `artUrl` is not specified, Snapserver will decode and cache the image, and will publish the image via `artUrl`. Only the latest image of a stream is cached, older URLs become invalid.
     * `data`: [string] Base64 encoded image
     * `extension`: [string] The image file extension (e.g. "png", "jpg", "svg")
   * `useCount`: [integer] The number of times the track has been played.

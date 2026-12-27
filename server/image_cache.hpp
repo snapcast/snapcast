@@ -65,6 +65,10 @@ public:
             ext = ext.substr(1);
         filename += "." + ext;
         std::lock_guard<std::mutex> lock(mutex_);
+        // Remove the previous image of this key
+        auto iter = key_to_url_.find(key);
+        if ((iter != key_to_url_.end()) && (iter->second != filename))
+            url_to_data_.erase(iter->second);
         key_to_url_[key] = filename;
         url_to_data_[filename] = std::move(image);
         return filename;
