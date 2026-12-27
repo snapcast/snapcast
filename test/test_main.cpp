@@ -45,6 +45,21 @@
 using namespace std;
 
 
+TEST_CASE("Control script for streams added via RPC")
+{
+    ServerSettings::Stream::RpcControlScript rule("Music Assistant - |meta_music_assistant.py");
+    REQUIRE(rule.script == "meta_music_assistant.py");
+    REQUIRE(rule.matches("Music Assistant - kitchen"));
+    REQUIRE(!rule.matches("My Music Assistant - kitchen"));
+    REQUIRE(!rule.matches("Music"));
+    // no additional parameters for the script
+    REQUIRE(!rule.matches("Music Assistant - x\" \"--foo"));
+    REQUIRE_THROWS(ServerSettings::Stream::RpcControlScript("script.py"));
+    REQUIRE_THROWS(ServerSettings::Stream::RpcControlScript("|script.py"));
+    REQUIRE_THROWS(ServerSettings::Stream::RpcControlScript("prefix|"));
+}
+
+
 TEST_CASE("String utils")
 {
     using namespace utils::string;

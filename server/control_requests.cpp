@@ -784,6 +784,21 @@ void StreamAddRequest::execute(const jsonrpcpp::request_ptr& request, AuthInfo& 
 
     std::string stream_uri = request->params().get("streamUri");
     StreamUri parsed_uri(stream_uri);
+    const auto& rpc_controlscript = getSettings().stream.rpc_controlscript;
+    if (rpc_controlscript && parsed_uri.getQuery("controlscript").empty() && rpc_controlscript->matches(parsed_uri.getQuery("name")))
+    {
+        // A missing script must not prevent the stream from being added
+        auto abs_script = utils::file::isInDirectory(rpc_controlscript->script, getSettings().stream.plugin_dir);
+        if (abs_script && std::filesystem::exists(abs_script.value()))
+        {
+            parsed_uri.query["controlscript"] = rpc_controlscript->script;
+            // Only the configured script is trusted, not the parameters of the request
+            parsed_uri.query.erase("controlscriptparams");
+        }
+        else
+            LOG(ERROR, LOG_TAG) << "rpc_controlscript '" << rpc_controlscript->script << "' not found in '" << getSettings().stream.plugin_dir.native()
+                                << "'\n";
+    }
     std::filesystem::path script = parsed_uri.getQuery("controlscript");
     if (!script.empty())
     {

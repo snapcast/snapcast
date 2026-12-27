@@ -150,6 +150,9 @@ int main(int argc, char* argv[])
         conf.add<Value<std::filesystem::path>>("", "stream.plugin_dir", "stream plugin directory", settings.stream.plugin_dir, &settings.stream.plugin_dir);
         conf.add<Value<std::filesystem::path>>("", "stream.sandbox_dir", "directory with executable process stream sources", settings.stream.sandbox_dir,
                                                &settings.stream.sandbox_dir);
+        auto rpc_controlscript =
+            conf.add<Value<string>>("", "stream.rpc_controlscript",
+                                    "Control script for streams added via RPC without a control script.\nFormat: <stream name prefix>|<script filename>");
         // deprecated: stream.stream, use stream.source instead
         auto streamValue = conf.add<Value<string>>("", "stream.stream", "Deprecated: use stream.source", pcmSource, &pcmSource);
         auto sourceValue = conf.add<Value<string>>(
@@ -381,6 +384,9 @@ int main(int argc, char* argv[])
         if (settings.ssl.enabled())
             LOG(INFO, LOG_TAG) << "SSL enabled - certificate file: '" << settings.ssl.certificate.native() << "', certificate key file: '"
                                << settings.ssl.certificate_key.native() << "'\n";
+
+        if (rpc_controlscript->is_set() && !rpc_controlscript->value().empty())
+            settings.stream.rpc_controlscript.emplace(rpc_controlscript->value());
 
         if (!streamValue->is_set() && !sourceValue->is_set())
             settings.stream.sources.push_back(sourceValue->value());
