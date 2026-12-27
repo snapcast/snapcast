@@ -23,6 +23,7 @@
 #include "common/aixlog.hpp"
 
 // standard headers
+#include <algorithm>
 #include <set>
 
 
@@ -164,6 +165,18 @@ void Properties::fromJson(const json& j)
     else
         metadata = std::nullopt;
 }
+
+void Properties::advancePosition(const std::chrono::duration<double>& elapsed)
+{
+    if (!position.has_value() || (playback_status != PlaybackStatus::kPlaying))
+        return;
+
+    double new_position = position.value() + elapsed.count() * rate.value_or(1.f);
+    if (metadata.has_value() && metadata->duration.has_value() && (metadata->duration.value() > 0))
+        new_position = std::min<double>(new_position, metadata->duration.value());
+    position = static_cast<float>(std::max<double>(0., new_position));
+}
+
 
 bool Properties::operator==(const Properties& other) const
 {

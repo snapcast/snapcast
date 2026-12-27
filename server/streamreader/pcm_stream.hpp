@@ -248,6 +248,8 @@ protected:
     std::atomic<ReaderState> state_;
     /// Stream properies
     Properties properties_;
+    /// time of the last update of properties_, the reference for the position
+    std::chrono::steady_clock::time_point properties_time_;
     /// Server settings
     ServerSettings server_settings_;
     /// Stream controller (play, pause, next, ...)

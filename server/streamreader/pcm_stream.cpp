@@ -385,7 +385,10 @@ json PcmStream::toJson() const
         {"status", to_string(state_)},
     };
 
-    j["properties"] = properties_.toJson();
+    // Clients that connect in the middle of a track need the current position, not the one of the last update
+    Properties properties = properties_;
+    properties.advancePosition(std::chrono::steady_clock::now() - properties_time_);
+    j["properties"] = properties.toJson();
 
     return j;
 }
@@ -593,6 +596,7 @@ void PcmStream::setProperties(const Properties& properties)
     }
 
     properties_ = std::move(props);
+    properties_time_ = std::chrono::steady_clock::now();
 
     LOG(DEBUG, LOG_TAG) << "setProperties, stream: " << getId() << ", properties: " << properties_.toJson() << "\n";
 

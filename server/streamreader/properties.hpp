@@ -24,6 +24,7 @@
 #include "metadata.hpp"
 
 // standard headers
+#include <chrono>
 #include <optional>
 #include <string>
 
@@ -186,6 +187,9 @@ public:
     bool can_seek = false;
     /// Whether the media player may be controlled over this interface
     bool can_control = false;
+
+    /// Move the position forward by @p elapsed, if the track is playing. The position is limited to the duration of the track
+    void advancePosition(const std::chrono::duration<double>& elapsed);
 
     /// serialize to json
     json toJson() const;
