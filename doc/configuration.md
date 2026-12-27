@@ -370,7 +370,7 @@ Use `codec=null` for stream sources that should only serve as input for meta str
 
 Streaming clients connect to the server and receive configuration and audio data. The client is fully controlled from the server so clients don't have to persist any state. The `[streaming_client]` section has just one option currently:
 
-- `initial_volume`: 0-100 [percent]: The volume a streaming client gets assigned on very first connect (i.e. the client is not known to the server yet). Defaults to 100 if unset.
+- `initial_volume`: 0-100 [percent]: The volume a streaming client gets assigned on very first connect (i.e. the client is not known to the server yet). Defaults to 100 if unset. A client can request a different value with the Snapclient option `--initial-volume`.
 
 ## HTTP
 

@@ -24,6 +24,7 @@
 #include "player/pcm_device.hpp"
 
 // standard headers
+#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -121,6 +122,8 @@ struct ClientSettings
     size_t instance{1};
     /// The host id, presented to the server
     std::string host_id;
+    /// Volume [percent] to use if the client is not yet known to the server
+    std::optional<uint16_t> initial_volume;
 
     /// Server settings
     Server server;

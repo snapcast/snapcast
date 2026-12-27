@@ -361,7 +361,7 @@ void Server::onMessageReceived(const std::shared_ptr<StreamSession>& streamSessi
         ClientInfoPtr client = group->getClient(streamSession->clientId);
         if (newGroup)
         {
-            client->config.volume.percent = settings_.streamingclient.initialVolume;
+            client->config.volume.percent = helloMsg.getInitialVolume().value_or(settings_.streamingclient.initialVolume);
         }
 
         LOG(DEBUG, LOG_TAG) << "Sending ServerSettings to " << streamSession->clientId << "\n";

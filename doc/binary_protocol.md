@@ -150,6 +150,8 @@ Sample JSON payload (whitespace added for readability):
 
 The field `Auth` is optional and only used if authentication and authorization is enabled on the server.
 
+The optional field `InitialVolume` (0..100) is the volume that is assigned to the client if it is not yet known to the server. It takes precedence over the server's `initial_volume` setting.
+
 ### Client Info
 
 | Field   | Type   | Description                                              |
