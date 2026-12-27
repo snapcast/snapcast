@@ -438,7 +438,8 @@ public:
     /// @return complete server status, including @p streams
     json getServerStatus(const json& streams) const;
 
-    /// Save config to file (json format)
+    /// Save config to file (json format). Blocks until the file is flushed to disk
+    /// Must not be called while holding "getMutex()"
     void save();
 
     /// Set directory and user/group of persistent "server.json"
@@ -458,5 +459,6 @@ private:
 
     mutable std::recursive_mutex mutex_; ///< to protect members
     std::mutex client_mutex_;            ///< returned by "getMutex()", TODO: check this
+    std::mutex save_mutex_;              ///< serialize writing the config file, must be locked before "mutex_"
     std::string filename_;               ///< filename to persist the config
 };

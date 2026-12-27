@@ -29,13 +29,17 @@
 
 // standard headers
 #ifndef WINDOWS
+#include <fcntl.h>
 #include <grp.h>
 #include <pwd.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <cerrno>
+#include <cstdio>
 #include <optional>
 #include <stdexcept>
+#include <system_error>
 #include <vector>
 #endif
 #include <filesystem>
@@ -123,6 +127,116 @@ int mkdirRecursive(const char* path, mode_t mode)
             return res;
     }
     return res;
+}
+
+
+namespace
+{
+
+/// @throw std::system_error (a std::runtime_error) with the errno value @p error
+[[noreturn]] void throwError(int error, const std::string& what)
+{
+    throw std::system_error(error, std::generic_category(), what);
+}
+
+
+/// Write @p content to the open file @p fd, flush it to disk and close @p fd (also in case of an error)
+void writeSyncClose(int fd, const std::string& content, const std::string& filename)
+{
+    try
+    {
+        size_t written = 0;
+        while (written < content.size())
+        {
+            ssize_t res = ::write(fd, content.data() + written, content.size() - written);
+            if (res >= 0)
+                written += static_cast<size_t>(res);
+            else if (errno != EINTR)
+                throwError(errno, "failed to write '" + filename + "'");
+        }
+        if (::fsync(fd) != 0)
+            throwError(errno, "failed to sync '" + filename + "'");
+    }
+    catch (...)
+    {
+        ::close(fd);
+        throw;
+    }
+
+    if (::close(fd) != 0)
+        throwError(errno, "failed to close '" + filename + "'");
+}
+
+
+void overwriteFile(const std::string& filename, const std::string& content)
+{
+    int fd = ::open(filename.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH);
+    if (fd == -1)
+        throwError(errno, "failed to open '" + filename + "'");
+    writeSyncClose(fd, content, filename);
+}
+
+} // namespace
+
+
+void writeFileAtomic(const std::string& filename, const std::string& content)
+{
+    // Resolve symlinks, to replace the link's target and not the link
+    const std::filesystem::path path = std::filesystem::weakly_canonical(filename);
+    const std::string tmp_filename = path.native() + ".tmp";
+
+    int fd = ::open(tmp_filename.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH);
+    if (fd == -1)
+    {
+        const int error = errno;
+        // Only overwrite in place if a temporary file is not possible at all. In case of e.g. a full disk, truncating the file would lose its content
+        if ((error != EACCES) && (error != EPERM) && (error != EROFS) && (error != EISDIR))
+            throwError(error, "failed to create '" + tmp_filename + "'");
+        LOG(DEBUG, LOG_TAG) << "Failed to create '" << tmp_filename << "', error: " << error << ", overwriting '" << path.native() << "'\n";
+        overwriteFile(path.native(), content);
+        return;
+    }
+
+    // Keep owner and permissions of the existing file
+    struct stat st = {};
+    if (::stat(path.c_str(), &st) == 0)
+    {
+        if (::fchown(fd, st.st_uid, st.st_gid) != 0)
+            LOG(DEBUG, LOG_TAG) << "Failed to set owner of '" << tmp_filename << "'\n";
+        if (::fchmod(fd, st.st_mode & 07777) != 0)
+            LOG(DEBUG, LOG_TAG) << "Failed to set permissions of '" << tmp_filename << "'\n";
+    }
+
+    try
+    {
+        writeSyncClose(fd, content, tmp_filename);
+    }
+    catch (...)
+    {
+        // The original file is still intact
+        ::unlink(tmp_filename.c_str());
+        throw;
+    }
+
+    if (std::rename(tmp_filename.c_str(), path.c_str()) != 0)
+    {
+        const int error = errno;
+        ::unlink(tmp_filename.c_str());
+        // EBUSY: the file is a mount point, e.g. bind mounted into a container
+        if ((error != EBUSY) && (error != EXDEV) && (error != EACCES) && (error != EPERM))
+            throwError(error, "failed to rename '" + tmp_filename + "'");
+        LOG(DEBUG, LOG_TAG) << "Failed to rename '" << tmp_filename << "', error: " << error << ", overwriting '" << path.native() << "'\n";
+        overwriteFile(path.native(), content);
+        return;
+    }
+
+    // Flush the directory entry. Not supported by all filesystems, so errors are ignored
+    int dir_fd = ::open(path.parent_path().c_str(), O_RDONLY | O_CLOEXEC);
+    if (dir_fd != -1)
+    {
+        ::fsync(dir_fd);
+        ::close(dir_fd);
+    }
 }
 #endif
 
