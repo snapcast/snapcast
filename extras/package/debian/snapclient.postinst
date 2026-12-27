@@ -14,6 +14,9 @@ if [ "$1" = configure ]; then
   if [ ! -d $HOMEDIR ]; then
     mkdir -m 0750 $HOMEDIR
     chown $USERNAME:$USERNAME $HOMEDIR
+  elif [ "$(stat -c %U $HOMEDIR)" != "$USERNAME" ]; then
+    # The packages of the Debian repository use a different user
+    chown -R $USERNAME:$USERNAME $HOMEDIR
   fi
 fi
 

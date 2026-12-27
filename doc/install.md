@@ -22,6 +22,8 @@ or
 
     sudo apt install </path/to/snapserver_0.x.x_[arch].deb>
 
+If you switch from the packages of the Debian repository, the owner of the data directory `/var/lib/snapserver` or `/var/lib/snapclient` is updated during the installation.
+
 ### using dpkg
 
 Install the package:
