@@ -218,6 +218,12 @@ Some requests might return more specific json error messages.
 {"id":"8","jsonrpc":"2.0","method":"Client.SetVolume","params":{"id":"00:21:6a:7d:74:fc","volume":{"muted":false,"percent":74}}}
 ```
 
+To change the volume relative to the current value, pass `delta` instead of `percent`. The result is limited to 0..100, the response and the notification contain the new absolute volume:
+
+```json
+{"id":"8","jsonrpc":"2.0","method":"Client.SetVolume","params":{"id":"00:21:6a:7d:74:fc","volume":{"delta":-5}}}
+```
+
 #### Response
 
 ```json

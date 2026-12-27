@@ -21,14 +21,16 @@
 
 // local headers
 #include "common/json.hpp"
+#include "common/time_defs.hpp"
 #include "common/utils.hpp"
 #include "common/utils/string_utils.hpp"
 
 // standard headers
+#include <algorithm>
+#include <cstdint>
 #include <memory>
 #include <mutex>
 #include <string>
-#include <sys/time.h>
 #include <vector>
 
 
@@ -91,6 +93,13 @@ struct Volume : public JsonConfigItem
         j["percent"] = percent;
         j["muted"] = muted;
         return j;
+    }
+
+    /// Change the volume by @p delta percent points, the result is limited to 0..100
+    void change(int64_t delta)
+    {
+        const auto limited_delta = std::clamp<int64_t>(delta, -100, 100);
+        percent = static_cast<uint16_t>(std::clamp<int64_t>(std::min<int64_t>(percent, 100) + limited_delta, 0, 100));
     }
 
     uint16_t percent; ///< volume in percent

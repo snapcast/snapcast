@@ -220,6 +220,7 @@ void ClientSetVolumeRequest::execute(const jsonrpcpp::request_ptr& request, Auth
 {
     // clang-format off
     // Request:      {"id":8,"jsonrpc":"2.0","method":"Client.SetVolume","params":{"id":"00:21:6a:7d:74:fc","volume":{"muted":false,"percent":74}}}
+    // Request:      {"id":8,"jsonrpc":"2.0","method":"Client.SetVolume","params":{"id":"00:21:6a:7d:74:fc","volume":{"delta":-5}}}
     // Response:     {"id":8,"jsonrpc":"2.0","result":{"volume":{"muted":false,"percent":74}}}
     // Notification: {"jsonrpc":"2.0","method":"Client.OnVolumeChanged","params":{"id":"00:21:6a:7d:74:fc","volume":{"muted":false,"percent":74}}}
     // clang-format on
@@ -228,7 +229,15 @@ void ClientSetVolumeRequest::execute(const jsonrpcpp::request_ptr& request, Auth
 
     std::ignore = authinfo;
     auto client_info = getClient(request);
-    client_info->config.volume.fromJson(request->params().get("volume"));
+    const Json volume = request->params().get("volume");
+    if (volume.contains("delta"))
+    {
+        // relative change, "muted" can be set at the same time
+        if (!volume["delta"].is_number_integer() || volume.contains("percent"))
+            throw jsonrpcpp::InvalidParamsException("'delta' must be an integer and can't be combined with 'percent'", request->id());
+        client_info->config.volume.change(volume["delta"].get<int64_t>());
+    }
+    client_info->config.volume.fromJson(volume);
     Json result;
     result["volume"] = client_info->config.volume.toJson();
 
