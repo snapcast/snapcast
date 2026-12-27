@@ -381,6 +381,18 @@ public:
 
 
 
+/// "Stream.SetName" request
+class StreamSetNameRequest : public StreamRequest
+{
+public:
+    /// c'tor
+    explicit StreamSetNameRequest(const Server& server);
+    void execute(const jsonrpcpp::request_ptr& request, AuthInfo& authinfo, const OnResponse& on_response) override;
+    Description description() const override;
+};
+
+
+
 /// "Server.GetRPCVersion" request
 class ServerGetRpcVersionRequest : public Request
 {

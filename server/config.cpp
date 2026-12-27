@@ -107,6 +107,8 @@ void Config::init(const std::string& root_directory, const std::string& user, co
                     //     continue;
                     groups.push_back(group);
                 }
+                if (j.count("StreamNames") != 0u)
+                    stream_names_ = j["StreamNames"].get<std::map<std::string, std::string>>();
             }
         }
     }
@@ -123,10 +125,28 @@ void Config::save()
     if (filename_.empty())
         init();
     std::ofstream ofs(filename_.c_str(), std::ofstream::out | std::ofstream::trunc);
-    json clients = {{"ConfigVersion", 2}, {"Groups", getGroupsJson()}};
+    json clients = {{"ConfigVersion", 2}, {"Groups", getGroupsJson()}, {"StreamNames", stream_names_}};
     // ofs << std::setw(4) << clients;
     ofs << clients;
     ofs.close();
+}
+
+
+std::string Config::getStreamName(const std::string& stream_id) const
+{
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
+    auto iter = stream_names_.find(stream_id);
+    return (iter != stream_names_.end()) ? iter->second : "";
+}
+
+
+void Config::setStreamName(const std::string& stream_id, const std::string& name)
+{
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
+    if (name.empty())
+        stream_names_.erase(stream_id);
+    else
+        stream_names_[stream_id] = name;
 }
 
 

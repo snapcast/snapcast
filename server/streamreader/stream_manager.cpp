@@ -34,6 +34,7 @@
 #endif
 #include "common/snap_exception.hpp"
 #include "common/str_compat.hpp"
+#include "config.hpp"
 #include "file_stream.hpp"
 #include "librespot_stream.hpp"
 #include "meta_stream.hpp"
@@ -162,7 +163,10 @@ PcmStreamPtr StreamManager::addStream(StreamUri& streamUri, PcmStream::Source so
     }
 
     if (stream)
+    {
+        stream->setDisplayName(Config::instance().getStreamName(stream->getId()));
         streams_.push_back(stream);
+    }
 
     return stream;
 }

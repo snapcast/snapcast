@@ -163,6 +163,7 @@ The Server JSON object contains a list of Groups and Streams. Every Group holds 
   * [Stream.SetProperty](#streamsetproperty)
   * [Stream.AddStream](#streamaddstream)
   * [Stream.RemoveStream](#streamremovestream)
+  * [Stream.SetName](#streamsetname)
 
 ### Notifications
 
@@ -525,6 +526,26 @@ The optional`controlscript` of the `streamUri` must be located in `[stream] plug
 {"id": 1, "jsonrpc": "2.0", "error": {"code": -32602, "message": "Value for mute must be bool"}}
 {"id": 1, "jsonrpc": "2.0", "error": {"code": -32602, "message": "Value for rate must be float"}}
 ```
+
+### Stream.SetName
+
+Set the name that apps show for a stream. It is reported as `display_name` in `uri.query` of the stream and saved, also for streams that are removed and added again. An empty `name` restores the default. The `id` of the stream doesn't change, groups and players keep using it.
+
+#### Request
+
+```json
+{"id":8,"jsonrpc":"2.0","method":"Stream.SetName","params":{"id":"stream 1","name":"Kitchen radio"}}
+```
+
+#### Response
+
+```json
+{"id":8,"jsonrpc":"2.0","result":{"name":"Kitchen radio"}}
+```
+
+#### Notification
+
+[Stream.OnUpdate](#streamonupdate)
 
 ## Notifications
 

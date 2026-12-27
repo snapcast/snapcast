@@ -376,6 +376,13 @@ void PcmStream::resync(const std::chrono::nanoseconds& duration)
 }
 
 
+void PcmStream::setDisplayName(const std::string& name)
+{
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
+    display_name_ = name;
+}
+
+
 json PcmStream::toJson() const
 {
     std::lock_guard<std::recursive_mutex> lock(mutex_);
@@ -384,6 +391,9 @@ json PcmStream::toJson() const
         {"id", getId()},
         {"status", to_string(state_)},
     };
+
+    if (!display_name_.empty())
+        j["uri"]["query"]["display_name"] = display_name_;
 
     j["properties"] = properties_.toJson();
 
