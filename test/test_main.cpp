@@ -38,6 +38,7 @@
 #include <iostream>
 #include <optional>
 #include <regex>
+#include <stdexcept>
 #include <system_error>
 #include <vector>
 
@@ -278,6 +279,35 @@ TEST_CASE("Uri")
     REQUIRE(uri.user == "user");
     REQUIRE(uri.password.empty());
     REQUIRE(uri.port == 1788);
+
+    // IPv6 address literals
+    uri = StreamUri("tcp://[::1]:1704");
+    REQUIRE(uri.scheme == "tcp");
+    REQUIRE(uri.host == "::1");
+    REQUIRE(uri.port == 1704);
+    REQUIRE(uri.path.empty());
+    REQUIRE(uri.toString() == "tcp://[::1]:1704");
+    REQUIRE(uri.toJson()["host"] == "[::1]:1704");
+
+    uri = StreamUri("tcp://[::]?name=test&mode=server");
+    REQUIRE(uri.host == "::");
+    REQUIRE(!uri.port.has_value());
+    REQUIRE(uri.query["name"] == "test");
+    REQUIRE(uri.query["mode"] == "server");
+
+    uri = StreamUri("wss://user:pass@[2001:db8::1]:1788/path");
+    REQUIRE(uri.user == "user");
+    REQUIRE(uri.password == "pass");
+    REQUIRE(uri.host == "2001:db8::1");
+    REQUIRE(uri.port == 1788);
+    REQUIRE(uri.path == "/path");
+
+    uri = StreamUri("tcp://[fe80::1%25eth0]:1704");
+    REQUIRE(uri.host == "fe80::1%eth0");
+    REQUIRE(uri.toString() == uri.uri);
+
+    REQUIRE_THROWS_AS(StreamUri("tcp://[::1:1704"), std::invalid_argument);
+    REQUIRE_THROWS_AS(StreamUri("tcp://[::1]1704"), std::invalid_argument);
 
     // uri = StreamUri("scheme:[//host[:port]][/]path[?query=none][#fragment]");
     // Test with all fields

@@ -17,6 +17,7 @@ which can be configured to use a named pipe as audio output.
 .SS Usage: snapclient [options...] [url]
 
  With 'url' = <tcp|ws|wss>://<snapserver host or IP or mDNS service name>[:port]
+ IPv6 addresses must be enclosed in square brackets, e.g. 'tcp://[fd00::1]:1704'
  For example: 'tcp://192.168.1.1:1704', or 'ws://)homeserver.local' or 'wss://_snapcast-https._tcp'
  If 'url' is not configured, snapclient defaults to 'tcp://_snapcast._tcp'
 :
