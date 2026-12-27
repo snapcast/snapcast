@@ -138,7 +138,9 @@ Launches [shairport-sync](https://github.com/mikebrady/shairport-sync) and reads
 airplay:///<path/to/shairport-sync>?name=<name>[&devicename=Snapcast][&port=5000][&password=<my password>]
 ```
 
-Note that you need to have the shairport-sync binary on your machine and the sampleformat will be set to `44100:16:2`
+Note that you need to have the shairport-sync binary on your machine. The default `sampleformat` is `44100:16:2`.
+
+If you hear only noise or the playback speed is wrong, shairport-sync uses a different format. Version 5 defaults to 48000 Hz for AirPlay 2, in this case add `&sampleformat=48000:16:2`.
 
 #### Available parameters
 
