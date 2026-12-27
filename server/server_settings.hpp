@@ -217,6 +217,30 @@ struct ServerSettings
         std::filesystem::path plugin_dir{"/usr/share/snapserver/plug-ins"};
         /// Directory for executable process stream sources
         std::filesystem::path sandbox_dir{"/usr/share/snapserver/sandbox"};
+        /// Control script for streams that are added via RPC without a control script
+        struct RpcControlScript
+        {
+            /// c'tor, parses "<stream name prefix>|<script filename>"
+            explicit RpcControlScript(const std::string& config)
+            {
+                prefix = utils::string::trim_copy(utils::string::split_left(config, '|', script));
+                utils::string::trim(script);
+                if (prefix.empty() || script.empty())
+                    throw SnapException("rpc_controlscript must have the format '<stream name prefix>|<script filename>'");
+            }
+
+            /// @return if the script should be used for the stream @p name
+            bool matches(const std::string& name) const
+            {
+                // The name is passed on the script's command line and must not add further parameters
+                return (name.compare(0, prefix.size(), prefix) == 0) && (name.find_first_of("\"\\") == std::string::npos);
+            }
+
+            std::string prefix; ///< prefix of the stream name
+            std::string script; ///< script filename, located in the plugin_dir
+        };
+        /// Optional control script for streams that are added via RPC
+        std::optional<RpcControlScript> rpc_controlscript;
         /// Stream sources
         std::vector<std::string> sources;
         /// Default codec

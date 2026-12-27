@@ -218,6 +218,46 @@ Although this _might_ be a quick and convenient way to set up an Airplay source 
  4. Configure snapserver with `source = airplay:///shairport-sync?name=Airplay[&devicename=Snapcast][&port=PORT]`
     * `PORT` is 5000 for Airplay 1 and 7000 for Airplay 2
 
+### Music Assistant
+
+[Music Assistant](https://www.music-assistant.io) can play on Snapcast in two ways:
+
+* With the **Snapserver built into Music Assistant**, title, cover and playback control work out of the box, nothing has to be configured.
+* With an **external Snapserver**, Music Assistant only sends the audio. The control script `meta_music_assistant.py` adds title, cover, position and playback control (play, pause, next, previous, seek, shuffle, repeat).
+
+Setup for an external Snapserver:
+
+ 1. Python 3.8 or later must be installed on the Snapserver, additional modules are not required
+ 2. Create a long-lived access token in the user profile of Music Assistant.
+ 3. Create the file `/etc/snapserver-music-assistant.conf`:
+
+    ```ini
+    [music_assistant]
+    url = http://<address of Music Assistant>:8095
+    token = <access token>
+    # Address for the covers, must be reachable by the apps. Default: port 8097 of the same host
+    #image_url = http://<address of Music Assistant>:8097
+    # Only for https:// with a self signed certificate or a private CA (PEM format)
+    #ca_file = /etc/snapserver/certs/music-assistant-ca.crt
+    ```
+
+ 4. The token gives access to Music Assistant, so only the user running Snapserver should be able to read the file. The name of the user and group depends on the package, e.g. `snapserver` or `_snapserver`:
+
+    ```sh
+    sudo chown root:snapserver /etc/snapserver-music-assistant.conf
+    sudo chmod 640 /etc/snapserver-music-assistant.conf
+    ```
+
+ 5. Add this to the `[stream]` section of `/etc/snapserver.conf` and restart Snapserver:
+
+    ```ini
+    rpc_controlscript = Music Assistant - |meta_music_assistant.py
+    ```
+
+Music Assistant creates its streams itself. With `rpc_controlscript` the script is started for every added stream whose name starts with `Music Assistant - `. Streams that already have a control script are not changed.
+
+With `http://` the token is sent unencrypted, only use this in a trusted network. With `https://` the certificate of Music Assistant is always verified. Everyone who can reach the control port of the Snapserver can control the playback.
+
 ### Spotify
 
 Snapserver supports [librespot](https://github.com/librespot-org/librespot) with the `pipe` backend.

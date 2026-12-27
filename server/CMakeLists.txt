@@ -174,6 +174,7 @@ else()
   install(
     FILES etc/plug-ins/meta_mpd.py etc/plug-ins/meta_mopidy.py
           etc/plug-ins/meta_librespot-java.py etc/plug-ins/meta_go-librespot.py
+          etc/plug-ins/meta_music_assistant.py
     PERMISSIONS
       OWNER_READ
       OWNER_WRITE
