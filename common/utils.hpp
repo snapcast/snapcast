@@ -23,6 +23,7 @@
 #include "common/utils/string_utils.hpp"
 
 // standard headers
+#include <algorithm>
 #include <cstring>
 #include <fstream>
 #include <iomanip>
@@ -57,12 +58,19 @@
 #include <sys/system_properties.h>
 #endif
 #ifdef WINDOWS
+// winsock2.h must be included before windows.h and iphlpapi.h
+#include <winsock2.h>
+#include <ws2tcpip.h>
+
+#include <windows.h>
+
 #include <chrono>
+#include <cstdio>
+#include <cstring>
 #include <direct.h>
 #include <iphlpapi.h>
+#include <vector>
 #include <versionhelpers.h>
-#include <windows.h>
-#include <winsock2.h>
 #endif
 
 
@@ -389,39 +397,55 @@ static std::string getMacAddress(int sock)
     return mac;
 }
 #else
+/// @return MAC address of the adapter that owns the IPv4 or IPv6 @p address, empty if not found
 static std::string getMacAddress(const std::string& address)
 {
-    IP_ADAPTER_INFO* first;
-    IP_ADAPTER_INFO* pos;
-    ULONG bufferLength = sizeof(IP_ADAPTER_INFO);
-    first = (IP_ADAPTER_INFO*)malloc(bufferLength);
+    // strip the zone id from link-local IPv6 addresses ("fe80::1%12")
+    const std::string ip = address.substr(0, address.find('%'));
+    in_addr addr4{};
+    in6_addr addr6{};
+    const bool is_v4 = (inet_pton(AF_INET, ip.c_str(), &addr4) == 1);
+    if (!is_v4 && (inet_pton(AF_INET6, ip.c_str(), &addr6) != 1))
+        return "";
 
-    if (GetAdaptersInfo(first, &bufferLength) == ERROR_BUFFER_OVERFLOW)
+    const ULONG flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER | GAA_FLAG_SKIP_FRIENDLY_NAME;
+    ULONG buffer_length = 16 * 1024;
+    std::vector<char> buffer;
+    ULONG result = ERROR_BUFFER_OVERFLOW;
+    // The required size can change between two calls, so try more than once
+    for (int n = 0; (n < 3) && (result == ERROR_BUFFER_OVERFLOW); ++n)
     {
-        free(first);
-        first = (IP_ADAPTER_INFO*)malloc(bufferLength);
+        buffer.resize(buffer_length);
+        result = GetAdaptersAddresses(AF_UNSPEC, flags, nullptr, reinterpret_cast<IP_ADAPTER_ADDRESSES*>(buffer.data()), &buffer_length);
+    }
+    if (result != NO_ERROR)
+        return "";
+
+    for (auto* adapter = reinterpret_cast<IP_ADAPTER_ADDRESSES*>(buffer.data()); adapter != nullptr; adapter = adapter->Next)
+    {
+        if (adapter->PhysicalAddressLength != 6)
+            continue;
+
+        for (auto* unicast = adapter->FirstUnicastAddress; unicast != nullptr; unicast = unicast->Next)
+        {
+            const sockaddr* sa = unicast->Address.lpSockaddr;
+            bool match = false;
+            if (is_v4 && (sa->sa_family == AF_INET))
+                match = (memcmp(&reinterpret_cast<const sockaddr_in*>(sa)->sin_addr, &addr4, sizeof(addr4)) == 0);
+            else if (!is_v4 && (sa->sa_family == AF_INET6))
+                match = (memcmp(&reinterpret_cast<const sockaddr_in6*>(sa)->sin6_addr, &addr6, sizeof(addr6)) == 0);
+
+            if (match)
+            {
+                const BYTE* mac = adapter->PhysicalAddress;
+                char str[18];
+                snprintf(str, sizeof(str), "%02x:%02x:%02x:%02x:%02x:%02x", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+                return str;
+            }
+        }
     }
 
-    char mac[19];
-    if (GetAdaptersInfo(first, &bufferLength) == NO_ERROR)
-        for (pos = first; pos != NULL; pos = pos->Next)
-        {
-            IP_ADDR_STRING* firstAddr = &pos->IpAddressList;
-            IP_ADDR_STRING* posAddr;
-            for (posAddr = firstAddr; posAddr != NULL; posAddr = posAddr->Next)
-                if (_stricmp(posAddr->IpAddress.String, address.c_str()) == 0)
-                {
-                    sprintf(mac, "%02x:%02x:%02x:%02x:%02x:%02x", pos->Address[0], pos->Address[1], pos->Address[2], pos->Address[3], pos->Address[4],
-                            pos->Address[5]);
-
-                    free(first);
-                    return mac;
-                }
-        }
-    else
-        free(first);
-
-    return mac;
+    return "";
 }
 #endif
 
