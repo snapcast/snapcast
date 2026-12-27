@@ -21,6 +21,7 @@
 // local headers
 #include "common/base64.h"
 #include "common/error_code.hpp"
+#include "common/message/hello.hpp"
 #include "common/stream_uri.hpp"
 #include "common/utils/file_utils.hpp"
 #include "common/utils/string_utils.hpp"
@@ -43,6 +44,22 @@
 
 
 using namespace std;
+
+
+TEST_CASE("Initial volume in the hello message")
+{
+    msg::Hello hello;
+    hello.msg = {{"MAC", "00:11:22:33:44:55"}};
+    REQUIRE(!hello.getInitialVolume().has_value());
+    hello.setInitialVolume(30);
+    REQUIRE(hello.getInitialVolume() == 30);
+    hello.msg["InitialVolume"] = -1;
+    REQUIRE(hello.getInitialVolume() == 0);
+    hello.msg["InitialVolume"] = 1000;
+    REQUIRE(hello.getInitialVolume() == 100);
+    hello.msg["InitialVolume"] = "30";
+    REQUIRE(!hello.getInitialVolume().has_value());
+}
 
 
 TEST_CASE("String utils")

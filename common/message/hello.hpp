@@ -24,6 +24,8 @@
 #include "json_message.hpp"
 
 // standard headers
+#include <algorithm>
+#include <cstdint>
 #include <optional>
 #include <string>
 
@@ -147,6 +149,20 @@ public:
     std::string getId() const
     {
         return get("ID", getMacAddress());
+    }
+
+    /// Set the @p volume [percent] that should be used if the client is not yet known to the server
+    void setInitialVolume(uint16_t volume)
+    {
+        msg["InitialVolume"] = volume;
+    }
+
+    /// @return the volume [percent] requested by the client for the very first connect
+    std::optional<uint16_t> getInitialVolume() const
+    {
+        if (!msg.contains("InitialVolume") || !msg["InitialVolume"].is_number_integer())
+            return std::nullopt;
+        return static_cast<uint16_t>(std::clamp<int64_t>(msg["InitialVolume"].get<int64_t>(), 0, 100));
     }
 
     /// @return a unqiue client ID
