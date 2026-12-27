@@ -128,7 +128,7 @@ Any [json-rpc 2.0 conformant error](https://www.jsonrpc.org/specification#error_
 * `volume`: [int] Voume in percent, valid range [0..100]
 * `mute`: [bool] Current mute state
 * `rate`: [float] The current playback rate, valid range (0..)
-* `position`: [float] Current playback position in seconds
+* `position`: [float] Current playback position in seconds. Only needs to be sent when it changes unexpectedly, e.g. on seek, pause or a new track: while `playbackStatus` is `playing`, Snapserver adds the elapsed time (multiplied by `rate`) when it reports the stream to clients
 * `canGoNext`: [bool] Whether the client can call the `next` method on this interface and expect the current track to change
 * `canGoPrevious`: [bool] Whether the client can call the `previous` method on this interface and expect the current track to change
 * `canPlay`: [bool] Whether playback can be started using `play` or `playPause`
