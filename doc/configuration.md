@@ -83,7 +83,7 @@ Parameters used to configure the librespot binary ([see librespot-org options](h
 Parameters introduced by Snapclient:
 
 - `killall`: Kill all running librespot instances before launching librespot
-- `wd_timeout`: Restart librespot if it doesn't create log messages for x seconds
+- `wd_timeout`: Restart librespot if it doesn't create log messages for x seconds. Disabled by default if `params` contains `--quiet`
 
 ### go-librespot
 
