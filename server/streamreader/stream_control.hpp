@@ -51,7 +51,7 @@ namespace streamreader
 /// Stream control base class
 /// Controls a stream via "command" (play, pause, next, ...)
 /// Provides status information (playback status, position, metadata, ...)
-class StreamControl
+class StreamControl : public std::enable_shared_from_this<StreamControl>
 {
 public:
     /// Request handler coming from the plugin
@@ -72,6 +72,9 @@ public:
     void start(const std::string& stream_id, const ServerSettings& server_setttings, OnNotification&& notification_handler, OnRequest&& request_handler,
                OnLog&& log_handler);
 
+    /// Stop the stream control, calls abstract "doStop". Pending operations keep the object alive until they are completed
+    void stop();
+
     /// Issue a command to the stream, calls abstract "doCommand"
     void command(const jsonrpcpp::Request& request, OnResponse&& response_handler);
 
@@ -80,6 +83,8 @@ protected:
     virtual void doCommand(const jsonrpcpp::Request& request) = 0;
     /// abstract "start" interface: starts and initializes the plugin
     virtual void doStart(const std::string& stream_id, const ServerSettings& server_setttings) = 0;
+    /// abstract "stop" interface: cancels pending operations, called on the executor
+    virtual void doStop() = 0;
 
     /// a @p json message has been received from the plugin
     void onReceive(const std::string& json);
@@ -112,6 +117,7 @@ private:
     /// Send a message to stdin of the process
     void doCommand(const jsonrpcpp::Request& request) override;
     void doStart(const std::string& stream_id, const ServerSettings& server_setttings) override;
+    void doStop() override;
 
     void stderrReadLine();
     void stdoutReadLine();

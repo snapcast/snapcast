@@ -251,7 +251,7 @@ protected:
     /// Server settings
     ServerSettings server_settings_;
     /// Stream controller (play, pause, next, ...)
-    std::unique_ptr<StreamControl> stream_ctrl_;
+    std::shared_ptr<StreamControl> stream_ctrl_;
     /// Id of the last request sent to the stream controller
     std::atomic<int> req_id_;
     /// Property poll timer

@@ -56,10 +56,17 @@ void StreamControl::start(const std::string& stream_id, const ServerSettings& se
 }
 
 
+void StreamControl::stop()
+{
+    // use strand, because the read handlers access the same objects
+    boost::asio::post(executor_, [this, self = shared_from_this()]() { doStop(); });
+}
+
+
 void StreamControl::command(const jsonrpcpp::Request& request, OnResponse&& response_handler)
 {
     // use strand to serialize commands sent from different threads
-    boost::asio::post(executor_, [this, request, response_handler]()
+    boost::asio::post(executor_, [this, self = shared_from_this(), request, response_handler]()
     {
         if (response_handler)
             request_callbacks_[request.id()] = response_handler;
@@ -176,8 +183,21 @@ void ScriptStreamControl::doStart(const std::string& stream_id, const ServerSett
 
     stream_stdout_ = make_unique<boost::asio::posix::stream_descriptor>(executor_, pipe_stdout_.native_source());
     stream_stderr_ = make_unique<boost::asio::posix::stream_descriptor>(executor_, pipe_stderr_.native_source());
+    // The stream descriptors close the file descriptors, the pipes must not close them again
+    pipe_stdout_.assign_source(-1);
+    pipe_stderr_.assign_source(-1);
     stdoutReadLine();
     stderrReadLine();
+}
+
+
+void ScriptStreamControl::doStop()
+{
+    boost::system::error_code ec;
+    if (stream_stdout_)
+        stream_stdout_->close(ec);
+    if (stream_stderr_)
+        stream_stderr_->close(ec);
 }
 
 
@@ -193,8 +213,13 @@ void ScriptStreamControl::doCommand(const jsonrpcpp::Request& request)
 void ScriptStreamControl::stderrReadLine()
 {
     const std::string delimiter = "\n";
-    boost::asio::async_read_until(*stream_stderr_, streambuf_stderr_, delimiter, [this, delimiter](const std::error_code& ec, std::size_t bytes_transferred)
+    boost::asio::async_read_until(*stream_stderr_, streambuf_stderr_, delimiter,
+                                  [this, self = shared_from_this(), delimiter](const std::error_code& ec, std::size_t bytes_transferred)
     {
+        // closed by "doStop"
+        if (!stream_stderr_->is_open())
+            return;
+
         if (ec)
         {
             LOG(ERROR, LOG_TAG) << "Error while reading from stderr: " << ec.message() << "\n";
@@ -214,8 +239,13 @@ void ScriptStreamControl::stderrReadLine()
 void ScriptStreamControl::stdoutReadLine()
 {
     const std::string delimiter = "\n";
-    boost::asio::async_read_until(*stream_stdout_, streambuf_stdout_, delimiter, [this, delimiter](const std::error_code& ec, std::size_t bytes_transferred)
+    boost::asio::async_read_until(*stream_stdout_, streambuf_stdout_, delimiter,
+                                  [this, self = shared_from_this(), delimiter](const std::error_code& ec, std::size_t bytes_transferred)
     {
+        // closed by "doStop"
+        if (!stream_stdout_->is_open())
+            return;
+
         if (ec)
         {
             LOG(ERROR, LOG_TAG) << "Error while reading from stdout: " << ec.message() << "\n";
