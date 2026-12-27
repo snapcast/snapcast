@@ -23,6 +23,7 @@
 #include "common/utils/string_utils.hpp"
 
 // standard headers
+#include <algorithm>
 #include <cstring>
 #include <fstream>
 #include <iomanip>
@@ -57,12 +58,15 @@
 #include <sys/system_properties.h>
 #endif
 #ifdef WINDOWS
+// winsock2.h must be included before windows.h and iphlpapi.h
+#include <winsock2.h>
+
+#include <windows.h>
+
 #include <chrono>
 #include <direct.h>
 #include <iphlpapi.h>
 #include <versionhelpers.h>
-#include <windows.h>
-#include <winsock2.h>
 #endif
 
 

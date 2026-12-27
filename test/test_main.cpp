@@ -26,6 +26,7 @@
 #include "common/utils/string_utils.hpp"
 // #include "server/jwt.hpp"
 #include "server/authinfo.hpp"
+#include "server/config.hpp"
 #include "server/server_settings.hpp"
 #include "server/streamreader/control_error.hpp"
 #include "server/streamreader/properties.hpp"
@@ -36,6 +37,7 @@
 // standard headers
 #include <cstddef>
 #include <iostream>
+#include <limits>
 #include <optional>
 #include <regex>
 #include <system_error>
@@ -43,6 +45,20 @@
 
 
 using namespace std;
+
+
+TEST_CASE("Relative volume changes are limited")
+{
+    Volume volume(74);
+    volume.change(-5);
+    REQUIRE(volume.percent == 69);
+    volume.change(40);
+    REQUIRE(volume.percent == 100);
+    volume.change((std::numeric_limits<int64_t>::min)());
+    REQUIRE(volume.percent == 0);
+    volume.change((std::numeric_limits<int64_t>::max)());
+    REQUIRE(volume.percent == 100);
+}
 
 
 TEST_CASE("String utils")
