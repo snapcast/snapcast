@@ -70,8 +70,9 @@ PcmStreamPtr StreamManager::addStream(const std::string& uri, PcmStream::Source 
 
 PcmStreamPtr StreamManager::addStream(StreamUri& streamUri, PcmStream::Source source)
 {
+    // shairport-sync defaults to 44100:16:2, but newer versions can be configured to use other formats
     if (streamUri.query.find(kUriSampleFormat) == streamUri.query.end())
-        streamUri.query[kUriSampleFormat] = settings_.stream.sampleFormat;
+        streamUri.query[kUriSampleFormat] = (streamUri.scheme == "airplay") ? "44100:16:2" : settings_.stream.sampleFormat;
 
     if (streamUri.query.find(kUriCodec) == streamUri.query.end())
         streamUri.query[kUriCodec] = settings_.stream.codec;
@@ -122,10 +123,6 @@ PcmStreamPtr StreamManager::addStream(StreamUri& streamUri, PcmStream::Source so
     }
     else if (streamUri.scheme == "airplay")
     {
-        // Overwrite sample format here instead of inside the constructor, to make sure
-        // that all constructors of all parent classes also use the overwritten sample
-        // format.
-        streamUri.query[kUriSampleFormat] = "44100:16:2";
         stream = make_shared<AirplayStream>(listener, io_context_, settings_, streamUri, source);
     }
     else if (streamUri.scheme == "file")
