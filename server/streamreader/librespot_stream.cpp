@@ -27,6 +27,7 @@
 #include "common/utils/string_utils.hpp"
 
 // standard headers
+#include <algorithm>
 #include <exception>
 
 
@@ -66,7 +67,11 @@ LibrespotStream::LibrespotStream(PcmStream::Listener* pcmListener, boost::asio::
     if (params_.find("--onevent") != std::string::npos)
         throw SnapException("please use '&onevent' to configure the '--onevent' script instead of '&param'");
 
-    wd_timeout_sec_ = cpt::stoul(uri_.getQuery("wd_timeout", "7800")); ///< 130min
+    const auto params = utils::string::split(params_, ' ');
+    const bool quiet = std::any_of(params.begin(), params.end(), [](const std::string& param) { return (param == "--quiet") || (param == "-q"); });
+
+    // The watchdog relies on log messages, so it's off by default if librespot is quiet
+    wd_timeout_sec_ = cpt::stoul(uri_.getQuery("wd_timeout", quiet ? "0" : "7800")); ///< 130min
 
     string username = uri_.getQuery("username", "");
     string password = uri_.getQuery("password", "");
@@ -114,7 +119,8 @@ LibrespotStream::LibrespotStream(PcmStream::Listener* pcmListener, boost::asio::
         params_ += " --enable-volume-normalisation";
     if (autoplay)
         params_ += " --autoplay on";
-    params_ += " --verbose";
+    if (!quiet)
+        params_ += " --verbose";
 
     if (uri_.query.find("username") != uri_.query.end())
         uri_.query["username"] = "xxx";
