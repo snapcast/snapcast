@@ -380,7 +380,43 @@ Snapserver supports RPC via HTTP(S) and WS(S) as well as audio streaming over WS
 
 #### Server
 
-For HTTPS/WSS, the paramter `ssl_enabled` must be set to `true` (default: `false`) and the `certificate` and `certificate_key` paramters in the `[ssl]` section must point to a certificate file and key file in PEM format.
+HTTPS/WSS is optional and disabled by default. To enable it, set `ssl_enabled = true` in the `[http]` section and choose one of these certificates:
+
+##### Self signed certificate, created by Snapserver
+
+```ini
+[http]
+ssl_enabled = true
+
+[ssl]
+create_certificate = true
+# optional: additional names or IP addresses, can be configured multiple times
+#certificate_name = music.example.lan
+```
+
+Snapserver creates `snapserver.crt` and `snapserver.key` in the subdirectory `certs` of its data directory, usually `/var/lib/snapserver/certs/`. The certificate is valid for the host name, `<host name>.local`, `localhost` and the IP addresses that the host has at this time.
+
+- Browsers show a warning, because they don't know the certificate. The SHA-256 fingerprint is written to the log on every start, compare it with the one shown by the browser before you accept the certificate.
+- Snapclient verifies the server with a copy of the certificate file: `snapclient --server-cert=snapserver.crt wss://<server host or IP>`. Never copy the key file.
+- The certificate is valid for 825 days. It is renewed on start of Snapserver, if it expires in less than 30 days. After this, it must be accepted or copied again.
+- If the host name or IP address changes, or to change `certificate_name`: delete both files and restart Snapserver.
+
+##### Your own certificate
+
+Certificates from Let's Encrypt, a company CA or your own CA can be used. `certificate` and `certificate_key` in the `[ssl]` section must point to a certificate file and key file in PEM format. The certificate file must contain the intermediate certificates, for Let's Encrypt use `fullchain.pem` and `privkey.pem`:
+
+```ini
+[http]
+ssl_enabled = true
+
+[ssl]
+certificate = /etc/snapserver/certs/fullchain.pem
+certificate_key = /etc/snapserver/certs/privkey.pem
+```
+
+The user running Snapserver must be able to read both files. The files are read on start, so restart Snapserver after the certificate was renewed. If `certificate` is configured, `create_certificate` is ignored.
+
+##### Client certificates and own CA
 
 If you want only trusted clients being able to connect, the parameter `verify_clients` must be set to `true` and the client CA certificates must be configures as list of `client_cert =` entries.
 

@@ -130,6 +130,7 @@ else()
 endif()
 
 if(OPENSSL_FOUND)
+  list(APPEND SERVER_SOURCES certificate.cpp)
   if(ANDROID)
     list(APPEND SERVER_LIBRARIES openssl::crypto openssl::ssl)
   else()
