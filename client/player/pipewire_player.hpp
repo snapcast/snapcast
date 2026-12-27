@@ -29,9 +29,11 @@
 #include <pipewire/stream.h>
 
 // standard headers
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <memory>
+#include <mutex>
 #include <optional>
 
 namespace player
@@ -70,6 +72,11 @@ private:
 
     void worker() override;
     bool needsThread() const override;
+
+    /// protects pw_main_loop_ from being replaced by the worker while stop() quits it
+    std::mutex loop_mutex_;
+    /// true if the worker is not running (anymore)
+    std::atomic<bool> worker_done_{true};
 
     // PipeWire structures
     struct pw_main_loop* pw_main_loop_;
