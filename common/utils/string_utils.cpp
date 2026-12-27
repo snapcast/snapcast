@@ -161,8 +161,13 @@ std::string uriDecode(const std::string& src)
     {
         if (int(src[i]) == 37)
         {
-            unsigned int ii;
-            sscanf(src.substr(i + 1, 2).c_str(), "%x", &ii); // NOLINT
+            unsigned int ii = 0;
+            if (sscanf(src.substr(i + 1, 2).c_str(), "%2x", &ii) != 1) // NOLINT
+            {
+                // Not an encoded character, keep the '%'
+                ret += src[i];
+                continue;
+            }
             ch = static_cast<char>(ii);
             ret += ch;
             i += 2;
