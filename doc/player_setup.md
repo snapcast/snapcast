@@ -85,6 +85,14 @@ audio_output {
 }
 ```
 
+To show title and cover and to control the playback, add the control script `meta_mpd.py` to the source in `/etc/snapserver.conf`:
+
+```ini
+source = pipe:///tmp/snapfifo?name=MPD&controlscript=meta_mpd.py
+```
+
+The cover is read from MPD (embedded picture or image file in the directory of the song). If there is none, the script searches online.
+
 To test your mpd installation, you can add a radio station by
 
 ```sh

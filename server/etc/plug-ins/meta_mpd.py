@@ -30,6 +30,7 @@
 # - PyGObject
 # - dbus-python
 
+import base64
 import os
 import sys
 import socket
@@ -182,6 +183,23 @@ tag_mapping = {
 urlhandlers = ['http://']
 
 
+# Maximum size of a picture [bytes], larger ones are ignored
+MAX_ART_SIZE = 2 * 1024 * 1024
+
+
+def image_extension(data):
+    """
+    Returns the file extension for the image data, None if the format is not supported
+    """
+    if data.startswith(b'\xff\xd8\xff'):
+        return 'jpg'
+    if data.startswith(b'\x89PNG\r\n\x1a\n'):
+        return 'png'
+    if data.startswith((b'GIF87a', b'GIF89a')):
+        return 'gif'
+    return None
+
+
 def send(json_msg):
     print(json.dumps(json_msg))
     sys.stdout.flush()
@@ -210,6 +228,8 @@ class MPDWrapper(object):
         self._position = 0
         self._time = 0
         self._album_art_map = {}
+        # (file, artData) of the last song
+        self._mpd_art = (None, None)
 
     def run(self):
         """
@@ -231,6 +251,7 @@ class MPDWrapper(object):
             self._idling = False
             self._can_idle = False
             self._can_single = False
+            self._art_commands = []
             self._buffer = ''
 
             self.client.connect(
@@ -253,6 +274,8 @@ class MPDWrapper(object):
             # added in 0.15
             if 'single' in commands:
                 self._can_single = True
+            self._art_commands = [command for command in [
+                'readpicture', 'albumart'] if command in commands and hasattr(self.client, command)]
 
             if self._errors > 0:
                 logger.info('Reconnected to MPD server.')
@@ -498,6 +521,43 @@ class MPDWrapper(object):
     def __track_key(self, snapmeta):
         return hash(snapmeta.get('artist', [''])[0] + snapmeta.get('album', snapmeta.get('title', '')))
 
+    def get_mpd_albumart(self):
+        """
+        Get the album art of the current song from MPD, returns None if there is none
+        """
+        song_file = self._currentsong.get('file')
+        if not song_file:
+            return None
+        if self._mpd_art[0] == song_file:
+            return self._mpd_art[1]
+
+        # Remember the song before fetching the picture, to not try it again after a connection error
+        self._mpd_art = (song_file, None)
+        art_data = None
+        # "readpicture" returns embedded pictures, "albumart" searches for a file in the song's directory
+        for command in ['readpicture', 'albumart']:
+            if command not in self._art_commands:
+                continue
+            try:
+                picture = (getattr(self.client, command)(
+                    song_file) or {}).get('binary', b'')
+            except mpd.CommandError as e:
+                logger.debug(f'No album art from "{command}": {e}')
+                continue
+            extension = image_extension(picture)
+            if extension is None or len(picture) > MAX_ART_SIZE:
+                logger.debug(
+                    f'Ignoring album art from "{command}", size: {len(picture)}')
+                continue
+            logger.info(
+                f'Using album art from "{command}", size: {len(picture)}')
+            art_data = {'data': base64.b64encode(
+                picture).decode('ascii'), 'extension': extension}
+            break
+
+        self._mpd_art = (song_file, art_data)
+        return art_data
+
     def get_albumart(self, snapmeta, cached):
         album_key = 'musicbrainzAlbumId'
         track_key = self.__track_key(snapmeta)
@@ -707,7 +767,20 @@ class MPDWrapper(object):
              "params": snapstatus})
 
         if new_song:
-            if 'artUrl' not in snapstatus['metadata']:
+            art_data = None
+            try:
+                art_data = self.get_mpd_albumart()
+            except (socket.error, mpd.MPDError) as e:
+                logger.error(f'Failed to get album art from MPD: {e}')
+                self.reconnect()
+                return
+            if art_data is not None:
+                # Prefer the picture from MPD, the server creates an URL for it
+                snapstatus['metadata'].pop('artUrl', None)
+                snapstatus['metadata']['artData'] = art_data
+                send(
+                    {"jsonrpc": "2.0", "method": "Plugin.Stream.Player.Properties", "params": snapstatus})
+            elif 'artUrl' not in snapstatus['metadata']:
                 album_art = self.get_albumart(snapstatus['metadata'], False)
                 if album_art is not None:
                     snapstatus['metadata']['artUrl'] = album_art
