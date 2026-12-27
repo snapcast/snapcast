@@ -111,6 +111,16 @@ TEST_CASE("String utils")
 
 
 #ifndef WINDOWS
+TEST_CASE("Uri decode")
+{
+    using namespace utils::string;
+    REQUIRE(uriDecode("a%20b%2Fc") == "a b/c");
+    // Not an encoded character: keep it
+    REQUIRE(uriDecode("100%") == "100%");
+    REQUIRE(uriDecode("%zz") == "%zz");
+}
+
+
 TEST_CASE("File utils")
 {
     using namespace utils::file;
