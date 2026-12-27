@@ -193,7 +193,7 @@ output = audioresample ! audioconvert ! audio/x-raw,rate=48000,channels=2,format
 Receives audio from a TCP socket (acting as client)
 
 ```sh
-tcp://<server IP, e.g. 127.0.0.1>:<port>?name=<name>&mode=client
+tcp://<server IP or hostname, e.g. 127.0.0.1>:<port>?name=<name>&mode=client
 ```
 
 Mopidy configuration would look like this (running GStreamer in [server mode](https://gstreamer.freedesktop.org/documentation/tcp/tcpserversink.html)):

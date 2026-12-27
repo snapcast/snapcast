@@ -25,6 +25,7 @@
 #include "common/str_compat.hpp"
 
 // 3rd party headers
+#include <boost/asio/connect.hpp>
 
 // standard headers
 #include <cstdint>
@@ -40,7 +41,7 @@ static constexpr auto LOG_TAG = "TcpStream";
 
 TcpStream::TcpStream(PcmStream::Listener* pcmListener, boost::asio::io_context& ioc, const ServerSettings& server_settings, const StreamUri& uri,
                      PcmStream::Source source)
-    : AsioStream<tcp::socket>(pcmListener, ioc, server_settings, uri, source), reconnect_timer_(ioc)
+    : AsioStream<tcp::socket>(pcmListener, ioc, server_settings, uri, source), resolver_(strand_), reconnect_timer_(ioc)
 {
     static constexpr uint16_t DEFAULT_PORT = 4953;
     host_ = uri_.host;
@@ -86,19 +87,37 @@ void TcpStream::connect()
     else
     {
         stream_ = make_unique<tcp::socket>(strand_);
-        boost::asio::ip::tcp::endpoint endpoint(boost::asio::ip::make_address(host_), port_);
-        stream_->async_connect(endpoint, [this, self = shared_from_this()](const boost::system::error_code& ec)
+        // Resolve on every attempt, the address of the host might have changed
+        resolver_.async_resolve(host_, cpt::to_string(port_),
+                                [this, self = shared_from_this()](const boost::system::error_code& ec, const tcp::resolver::results_type& endpoints)
         {
-            if (!ec)
+            if (!active_ || (ec == boost::asio::error::operation_aborted))
+                return;
+
+            if (ec)
             {
-                LOG(DEBUG, LOG_TAG) << "Connected\n";
-                on_connect();
-            }
-            else
-            {
-                LOG(DEBUG, LOG_TAG) << "Connect failed: " << ec.message() << "\n";
+                LOG(DEBUG, LOG_TAG) << "Failed to resolve host '" << host_ << "': " << ec.message() << "\n";
                 wait(reconnect_timer_, 1s, [this, self = shared_from_this()] { connect(); });
+                return;
             }
+
+            boost::asio::async_connect(*stream_, endpoints,
+                                       [this, self = shared_from_this()](const boost::system::error_code& connect_ec, const tcp::endpoint& endpoint)
+            {
+                if (!active_ || (connect_ec == boost::asio::error::operation_aborted))
+                    return;
+
+                if (!connect_ec)
+                {
+                    LOG(DEBUG, LOG_TAG) << "Connected to " << endpoint << "\n";
+                    on_connect();
+                }
+                else
+                {
+                    LOG(DEBUG, LOG_TAG) << "Connect failed: " << connect_ec.message() << "\n";
+                    wait(reconnect_timer_, 1s, [this, self = shared_from_this()] { connect(); });
+                }
+            });
         });
     }
 }
@@ -107,6 +126,7 @@ void TcpStream::connect()
 void TcpStream::disconnect()
 {
     reconnect_timer_.cancel();
+    resolver_.cancel();
     if (acceptor_)
         acceptor_->cancel();
     AsioStream<tcp::socket>::disconnect();

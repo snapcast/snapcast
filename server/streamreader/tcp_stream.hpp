@@ -50,6 +50,7 @@ private:
     std::string host_;
     size_t port_;
     bool is_server_;
+    tcp::resolver resolver_;
     boost::asio::steady_timer reconnect_timer_;
 };
 
