@@ -75,7 +75,7 @@ PcmStream::PcmStream(PcmStream::Listener* pcmListener, boost::asio::io_context& 
         std::string params;
         if (uri_.query.find(kControlScriptParams) != uri_.query.end())
             params = uri_.query[kControlScriptParams];
-        stream_ctrl_ = std::make_unique<ScriptStreamControl>(strand_, server_settings_.stream.plugin_dir, uri_.query[kControlScript], std::move(params));
+        stream_ctrl_ = std::make_shared<ScriptStreamControl>(strand_, server_settings_.stream.plugin_dir, uri_.query[kControlScript], std::move(params));
     }
 
     if (uri_.query.find(kUriChunkMs) != uri_.query.end())
@@ -99,6 +99,8 @@ PcmStream::~PcmStream()
 {
     stop(); // NOLINT
     property_timer_.cancel();
+    if (stream_ctrl_)
+        stream_ctrl_->stop();
     LOG(DEBUG, LOG_TAG) << "PcmStream '" << name_ << "' destroyed\n";
 }
 

@@ -27,6 +27,15 @@ def run(binary):
     with tempfile.TemporaryDirectory(prefix="snapcast-removal-") as directory:
         root = Path(directory)
         port = free_port()
+        # Always writes, so that a read is pending when the stream is removed
+        script = root / "chatty.py"
+        script.write_text("""#!/usr/bin/env python3
+import sys
+while True:
+    print("log message", file=sys.stderr, flush=True)
+    print('{"jsonrpc": "2.0", "method": "Plugin.Stream.Log", "params": {"severity": "Info", "message": "x"}}', flush=True)
+""")
+        script.chmod(0o755)
         config = root / "server.conf"
         config.write_text(f"""[server]
 threads = 4
@@ -40,6 +49,7 @@ enabled = false
 [tcp-streaming]
 enabled = false
 [stream]
+plugin_dir = {root}
 source = tcp://127.0.0.1:{free_port()}?name=base&codec=pcm
 """)
 
@@ -57,10 +67,10 @@ source = tcp://127.0.0.1:{free_port()}?name=base&codec=pcm
             finally:
                 connection.close()
 
-        def add(name):
+        def add(name, params=""):
             audio_port = free_port()
             rpc("Stream.AddStream", {"streamUri":
-                f"tcp://127.0.0.1:{audio_port}?name={name}&codec=flac&sampleformat=48000:16:2"})
+                f"tcp://127.0.0.1:{audio_port}?name={name}&codec=flac&sampleformat=48000:16:2{params}"})
             return audio_port
 
         def remove(name):
@@ -99,6 +109,11 @@ source = tcp://127.0.0.1:{free_port()}?name=base&codec=pcm
                         wait_for_state("announcement", "playing")
                     wait_for_state("announcement", "idle")
                     remove("announcement")
+                # Remove streams while their control script is writing.
+                for _ in range(20):
+                    add("scripted", "&controlscript=chatty.py")
+                    time.sleep(0.1)
+                    remove("scripted")
                 # Also cover erasure in the middle and removal of the only source.
                 add("middle")
                 add("tail")
@@ -123,7 +138,7 @@ source = tcp://127.0.0.1:{free_port()}?name=base&codec=pcm
             assert process.returncode == 0, output
             assert "ERROR: AddressSanitizer" not in output, output
             assert "runtime error:" not in output, output
-            print("PASS: 20 announcement cycles; middle, last, and only stream removal")
+            print("PASS: 20 announcement cycles; 20 control script cycles; middle, last, and only stream removal")
 
 
 if __name__ == "__main__":
