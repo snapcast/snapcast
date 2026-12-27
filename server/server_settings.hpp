@@ -59,6 +59,8 @@ struct ServerSettings
         std::filesystem::path certificate;
         /// Private key file
         std::filesystem::path certificate_key;
+        /// Create a self signed certificate, if no certificate is configured
+        bool create_certificate = false;
         /// Password for encrypted key file
         std::string key_password;
         /// Verify client certificates

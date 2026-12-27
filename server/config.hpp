@@ -25,6 +25,7 @@
 #include "common/utils/string_utils.hpp"
 
 // standard headers
+#include <filesystem>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -440,6 +441,12 @@ public:
 
     /// Save config to file (json format)
     void save();
+
+    /// @return the directory of the persistent "server.json"
+    std::filesystem::path getDirectory() const
+    {
+        return std::filesystem::path(filename_).parent_path();
+    }
 
     /// Set directory and user/group of persistent "server.json"
     void init(const std::string& root_directory = "", const std::string& user = "", const std::string& group = "");

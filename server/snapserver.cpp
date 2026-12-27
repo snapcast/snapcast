@@ -33,6 +33,7 @@
 #ifdef HAS_MDNS
 #include "publishZeroConf/publish_zeroconf.hpp"
 #endif
+#include "certificate.hpp"
 #include "common/aixlog.hpp"
 #include "config.hpp"
 
@@ -89,6 +90,10 @@ int main(int argc, char* argv[])
         conf.add<Value<std::filesystem::path>>("", "ssl.certificate", "certificate file (PEM format)", settings.ssl.certificate, &settings.ssl.certificate);
         conf.add<Value<std::filesystem::path>>("", "ssl.certificate_key", "private key file (PEM format)", settings.ssl.certificate_key,
                                                &settings.ssl.certificate_key);
+        conf.add<Value<bool>>("", "ssl.create_certificate", "Create a self signed certificate, if no certificate is configured",
+                              settings.ssl.create_certificate, &settings.ssl.create_certificate);
+        auto certificate_name_opt = conf.add<Value<string>>(
+            "", "ssl.certificate_name", "Additional host name or IP address for the self signed certificate, can be configured multiple times", "");
         conf.add<Value<string>>("", "ssl.key_password", "key password (for encrypted private key)", settings.ssl.key_password, &settings.ssl.key_password);
         conf.add<Value<bool>>("", "ssl.verify_clients", "Verify client certificates", settings.ssl.verify_clients, &settings.ssl.verify_clients);
         auto client_cert_opt =
@@ -357,23 +362,27 @@ int main(int argc, char* argv[])
             settings.ssl.certificate_key = make_absolute(settings.ssl.certificate_key);
             if (!fs::exists(settings.ssl.certificate_key))
                 throw SnapException("SSL certificate_key file not found: " + settings.ssl.certificate_key.native());
-            for (size_t n = 0; n < client_cert_opt->count(); ++n)
-            {
-                auto cert_file = std::filesystem::weakly_canonical(client_cert_opt->value(n));
-                if (!fs::exists(cert_file))
-                    throw SnapException("Client certificate file not found: " + cert_file.string());
-                settings.ssl.client_certs.push_back(std::move(cert_file));
-            }
         }
         else if (settings.ssl.certificate.empty() != settings.ssl.certificate_key.empty())
         {
             throw SnapException("Both SSL 'certificate' and 'certificate_key' must be set or empty");
         }
 
-        if (!settings.ssl.enabled())
+        // A configured certificate takes precedence
+        const bool create_certificate = settings.http.ssl_enabled && !settings.ssl.enabled() && settings.ssl.create_certificate;
+        if (settings.http.ssl_enabled && !settings.ssl.enabled() && !create_certificate)
+            throw SnapException("HTTPS enabled ([http] ssl_enabled), but no certificates specified. Set 'certificate' and 'certificate_key' or "
+                                "'create_certificate = true' in section [ssl]");
+
+        if (settings.ssl.enabled() || create_certificate)
         {
-            if (settings.http.ssl_enabled)
-                throw SnapException("HTTPS enabled ([http] ssl_enabled), but no certificates specified");
+            for (size_t n = 0; n < client_cert_opt->count(); ++n)
+            {
+                auto cert_file = std::filesystem::weakly_canonical(client_cert_opt->value(n));
+                if (!std::filesystem::exists(cert_file))
+                    throw SnapException("Client certificate file not found: " + cert_file.string());
+                settings.ssl.client_certs.push_back(std::move(cert_file));
+            }
         }
 
         LOG(INFO, LOG_TAG) << "Version " << version::code << (!version::rev().empty() ? (", revision " + version::rev(8)) : ("")) << "\n";
@@ -443,6 +452,21 @@ int main(int argc, char* argv[])
             Config::instance().init(settings.server.data_dir);
 #else
         Config::instance().init(settings.server.data_dir);
+#endif
+
+#ifdef HAS_OPENSSL
+        // The data directory is known and the user is switched, so the server can read the files on the next start
+        if (create_certificate)
+        {
+            auto names = certificate::getLocalNames();
+            for (size_t n = 0; n < certificate_name_opt->count(); ++n)
+                names.push_back(certificate_name_opt->value(n));
+            const auto files = certificate::createSelfSigned(Config::instance().getDirectory() / "certs", names);
+            settings.ssl.certificate = files.certificate;
+            settings.ssl.certificate_key = files.key;
+            LOG(NOTICE, LOG_TAG) << "Using self signed certificate: '" << files.certificate.native()
+                                 << "', SHA-256 fingerprint: " << certificate::getFingerprint(files.certificate) << "\n";
+        }
 #endif
 
         boost::asio::io_context io_context;
