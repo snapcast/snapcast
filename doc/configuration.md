@@ -181,6 +181,8 @@ tcp://<listen IP, e.g. 127.0.0.1>:<port>?name=<name>[&mode=server]
 
 default for `port` (if omitted) is 4953, default for `mode` is `server`
 
+IPv6 addresses must be enclosed in square brackets, e.g. `tcp://[::]:4953?name=<name>` to listen on all addresses
+
 Mopidy configuration would look like this (running GStreamer in [client mode](https://gstreamer.freedesktop.org/documentation/tcp/tcpclientsink.html))
 
 ```sh

@@ -58,7 +58,7 @@ struct StreamUri
     // };
     // Authority authority;
 
-    /// the host component
+    /// the host component, IPv6 addresses are stored without square brackets
     std::string host;
     /// the port
     std::optional<size_t> port;
@@ -77,6 +77,9 @@ struct StreamUri
 
     /// parse @p stream_uri string
     void parse(const std::string& stream_uri);
+
+    /// @return the host as used in a URI, i.e. IPv6 addresses are enclosed in square brackets
+    std::string getUriHost() const;
 
     /// @return uri as string
     std::string toString() const;

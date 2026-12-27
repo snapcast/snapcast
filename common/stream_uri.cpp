@@ -95,9 +95,25 @@ void StreamUri::parse(const std::string& stream_uri)
     // [user:password@]host[:port][/]path[?query][#fragment]
     // pos:                        ^  or  ^  or             ^
 
-    host = strutils::uriDecode(strutils::trim_copy(tmp.substr(0, pos)));
+    host = strutils::trim_copy(tmp.substr(0, pos));
     std::string str_port;
-    host = utils::string::split_left(host, ':', str_port);
+    if (!host.empty() && (host.front() == '['))
+    {
+        // IPv6 address literal, enclosed in square brackets: [address][:port]
+        auto end = host.find(']');
+        if (end == string::npos)
+            throw invalid_argument("missing ']' in IPv6 address");
+        str_port = host.substr(end + 1);
+        if (!str_port.empty() && (str_port.front() != ':'))
+            throw invalid_argument("unexpected characters after IPv6 address");
+        if (!str_port.empty())
+            str_port = str_port.substr(1);
+        host = strutils::uriDecode(host.substr(1, end - 1));
+    }
+    else
+    {
+        host = utils::string::split_left(strutils::uriDecode(host), ':', str_port);
+    }
     port = std::strtol(str_port.c_str(), nullptr, 10);
     if (port == 0)
         port = std::nullopt;
@@ -141,11 +157,25 @@ void StreamUri::parse(const std::string& stream_uri)
 }
 
 
+std::string StreamUri::getUriHost() const
+{
+    if (host.find(':') == string::npos)
+        return host;
+
+    // The '%' that separates the zone id must be encoded as "%25" (RFC 6874)
+    string result = host;
+    auto pos = result.find('%');
+    if (pos != string::npos)
+        result.replace(pos, 1, "%25");
+    return "[" + result + "]";
+}
+
+
 std::string StreamUri::toString() const
 {
     // scheme:[//[user:password@]host[:port]][/]path[?query][#fragment]
     stringstream ss;
-    ss << scheme << "://" << host;
+    ss << scheme << "://" << getUriHost();
     if (port.has_value())
         ss << ":" << port.value();
 
@@ -172,7 +202,7 @@ std::string StreamUri::toString() const
 
 json StreamUri::toJson() const
 {
-    std::string host_port = host;
+    std::string host_port = getUriHost();
     if (port.has_value())
         host_port += ":" + std::to_string(port.value());
 
